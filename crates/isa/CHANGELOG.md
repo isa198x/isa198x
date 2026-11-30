@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.14](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.13...isa198x-v0.1.14) - 2026-11-30
+
+### Added
+
+- *(tms9900)* resolve status-register effects from the opcode word
+- *(tms9900)* resolve instruction timing from the opcode word
+
 ## [0.1.13](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.12...isa198x-v0.1.13) - 2026-11-30
 
 ### Fixed
