@@ -1138,6 +1138,15 @@ const TWO_N: &[Operand] = &[IMM8, IMM8]; // NEXTREG reg,val
 /// documentation agree on: `PUSH nn`'s immediate is stored **big-endian** (high
 /// byte first) — the only big-endian operand in the whole Z80/Z80N set — so it
 /// uses `IMM16_BE`, not the usual little-endian `IMM16`.
+///
+/// The set describes the current Next core, so three opcodes that early cores
+/// or emulators carried, and some assemblers still accept, are absent:
+/// `MIRROR DE` (`ED 26`), which the Spectrum Next wiki's extended instruction
+/// set notes was removed, as does CSpect 3.1's changelog; `LDIRSCALE`
+/// (`ED B6`), which CSpect's changelog removes as "never implemented"; and
+/// `POPX` (`ED 8B`). None of the three is in the wiki's table of all
+/// Next-specific instructions (`reference/contextual/web/web-wiki-specnext-dev/
+/// extended-z80-instruction-set.txt`) or in MAME's Z80N decoder.
 pub const NEXT: InstructionSet = InstructionSet {
     cpu: "Zilog Z80N",
     endianness: Endianness::Little,
@@ -1245,6 +1254,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn z80n_omits_opcodes_the_current_core_removed() {
+        let removed: [&[u8]; 3] = [&[0xED, 0x26], &[0xED, 0x8B], &[0xED, 0xB6]];
+        for set in [&SET, &NEXT] {
+            for inst in set.instructions {
+                for form in inst.forms {
+                    assert!(
+                        !removed.contains(&form.opcode),
+                        "{} {} uses removed opcode {:02X?}",
+                        inst.mnemonic,
+                        form.mode,
+                        form.opcode
+                    );
+                }
+            }
+        }
+        for (mnemonic, mode) in [("MIRROR", "DE"), ("LDIRSCALE", ""), ("POPX", "")] {
+            assert!(NEXT.find_form(mnemonic, mode).is_none(), "{mnemonic}");
+        }
+        assert!(NEXT.find_form("MIRROR", "A").is_some());
     }
 
     #[test]
