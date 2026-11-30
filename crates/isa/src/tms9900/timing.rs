@@ -278,6 +278,180 @@ pub fn timing(word: u16) -> Option<Timing> {
     Some(timing)
 }
 
+/// How a memory operand is addressed: where its accesses land.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Mode {
+    /// `*Rn`: the address held in a workspace register.
+    Indirect,
+    /// `@addr`: the address in the instruction's extension word.
+    Symbolic,
+    /// `@addr(Rn)`: the extension word plus a workspace register.
+    Indexed,
+    /// `*Rn+`: as [`Mode::Indirect`], then the register is incremented.
+    Autoincrement,
+}
+
+/// Accesses to one memory operand's own location.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OperandAccesses {
+    /// How many accesses land at the operand's address.
+    pub count: u8,
+    /// How that address is formed.
+    pub mode: Mode,
+}
+
+/// Where an instruction's memory accesses land, adding up to [`Cost::accesses`].
+///
+/// TI's Table 3 gives only the total. This split is derived from the
+/// operation each instruction performs (data manual section 3.5) and from
+/// what each addressing mode adds (Address Modification Tables A and B), and
+/// a test holds its total to Table 3's for every opcode word:
+///
+/// - each word of the instruction is fetched once from its own address;
+/// - a write is preceded by a read of the same location, which is why `MOV`
+///   makes four accesses and `C` three;
+/// - an operand in a workspace register is accessed at WP + 2n, so its
+///   accesses count as [`Accesses::workspace`];
+/// - `*Rn` adds a read of Rn, `*Rn+` a read and a write of Rn, `@addr` the
+///   fetch of its address word, and `@addr(Rn)` that fetch and a read of Rn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Accesses {
+    /// Fetches of the instruction's own words, opcode and extension words, at
+    /// consecutive addresses from the program counter.
+    pub fetch: u8,
+    /// Workspace-register accesses, at WP + 2n.
+    pub workspace: u8,
+    /// Accesses to the source operand's location, when it is in memory.
+    pub source: Option<OperandAccesses>,
+    /// Accesses to the destination operand's location, when it is in memory.
+    pub destination: Option<OperandAccesses>,
+    /// Accesses whose address is fixed only at run time and is none of the
+    /// above: `BLWP`'s and `XOP`'s new workspace, and `XOP`'s vector.
+    pub elsewhere: u8,
+}
+
+impl Accesses {
+    /// Every access, which equals the matching [`Cost::accesses`].
+    #[must_use]
+    pub fn total(&self) -> u8 {
+        self.fetch
+            + self.workspace
+            + self.source.map_or(0, |o| o.count)
+            + self.destination.map_or(0, |o| o.count)
+            + self.elsewhere
+    }
+}
+
+/// One operand's accesses at its location, with its mode's own extra
+/// accesses (Address Modification Tables A and B) added to `split`.
+fn operand(split: &mut Accesses, t: u16, reg: u16, count: u8) -> Option<OperandAccesses> {
+    let mode = match t {
+        0b00 => {
+            split.workspace += count;
+            return None;
+        }
+        0b01 => {
+            split.workspace += 1;
+            Mode::Indirect
+        }
+        0b10 if reg == 0 => {
+            split.fetch += 1;
+            Mode::Symbolic
+        }
+        0b10 => {
+            split.fetch += 1;
+            split.workspace += 1;
+            Mode::Indexed
+        }
+        _ => {
+            split.workspace += 2;
+            Mode::Autoincrement
+        }
+    };
+    (count > 0).then_some(OperandAccesses { count, mode })
+}
+
+/// Where `word`'s memory accesses land, for the low and the high end of its
+/// [`Timing::bounds`]; for [`Timing::Execute`], `X`'s own accesses twice.
+/// `None` where [`timing`] has no timing, or for an undefined opcode.
+///
+/// ```
+/// use isa198x::tms9900::timing::{Mode, access_split};
+/// // MOV @>1234,R2: two fetches (opcode, address word), one read of the
+/// // source at >1234, and R2 read then written.
+/// let (low, high) = access_split(0xC0A0).expect("MOV");
+/// assert_eq!(low, high);
+/// assert_eq!((low.fetch, low.workspace), (2, 2));
+/// assert_eq!(low.source.map(|o| (o.count, o.mode)), Some((1, Mode::Symbolic)));
+/// assert_eq!(low.total(), 5);
+/// ```
+#[must_use]
+pub fn access_split(word: u16) -> Option<(Accesses, Accesses)> {
+    let insn = decode(word)?;
+    let ts = (word >> 4) & 0x3;
+    let s = word & 0xF;
+    let td = (word >> 10) & 0x3;
+    let d = (word >> 6) & 0xF;
+    let base = |fetch, workspace, elsewhere| Accesses {
+        fetch,
+        workspace,
+        source: None,
+        destination: None,
+        elsewhere,
+    };
+    // (fetch, workspace, elsewhere, source accesses, destination accesses),
+    // for the low and the high case, with every operand in a register.
+    let general = |src: u8, dst: Option<u8>, mut split: Accesses| {
+        split.source = operand(&mut split, ts, s, src);
+        if let Some(dst) = dst {
+            split.destination = operand(&mut split, td, d, dst);
+        }
+        split
+    };
+    let same = |split: Accesses| Some((split, split));
+    match insn.mnemonic {
+        "A" | "S" | "SOC" | "SZC" | "MOV" | "AB" | "SB" | "SOCB" | "SZCB" | "MOVB" => {
+            same(general(1, Some(2), base(1, 0, 0)))
+        }
+        "C" | "CB" => same(general(1, Some(1), base(1, 0, 0))),
+        "ABS" => Some((
+            general(1, None, base(1, 0, 0)),
+            general(2, None, base(1, 0, 0)),
+        )),
+        "AI" | "ANDI" | "ORI" => same(base(2, 2, 0)),
+        "CI" | "LI" => same(base(2, 1, 0)),
+        "LIMI" | "LWPI" => same(base(2, 0, 0)),
+        "B" | "X" => same(general(1, None, base(1, 0, 0))),
+        "BL" => same(general(1, None, base(1, 1, 0))),
+        "BLWP" => same(general(2, None, base(1, 0, 3))),
+        "CLR" | "SETO" | "INV" | "NEG" | "INC" | "INCT" | "DEC" | "DECT" | "SWPB" => {
+            same(general(2, None, base(1, 0, 0)))
+        }
+        "COC" | "CZC" => same(general(1, None, base(1, 1, 0))),
+        "XOR" => same(general(1, None, base(1, 2, 0))),
+        "MPY" => same(general(1, None, base(1, 3, 0))),
+        "DIV" => Some((
+            general(1, None, base(1, 1, 0)),
+            general(1, None, base(1, 4, 0)),
+        )),
+        "XOP" => same(general(1, None, base(1, 0, 6))),
+        "LDCR" => same(general(1, None, base(1, 1, 0))),
+        "STCR" => same(general(2, None, base(1, 1, 0))),
+        "CKOF" | "CKON" | "IDLE" | "RSET" | "LREX" => same(base(1, 0, 0)),
+        "RTWP" => same(base(1, 3, 0)),
+        "STST" | "STWP" | "SBO" | "SBZ" | "TB" => same(base(1, 1, 0)),
+        _ if insn.class == Class::Jump => same(base(1, 0, 0)),
+        _ if insn.class == Class::Shift => match (word >> 4) & 0xF {
+            0 => same(base(1, 3, 0)),
+            _ => same(base(1, 2, 0)),
+        },
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,5 +583,57 @@ mod tests {
                 );
             }
         }
+    }
+    /// The split is derived, so it must add up to TI's own Table 3 total at
+    /// both ends of every opcode word's range.
+    #[test]
+    fn the_split_adds_up_to_table_3() {
+        let mut checked = 0;
+        for word in 0..=u16::MAX {
+            let Some(t) = timing(word) else { continue };
+            if decode(word).is_none() {
+                assert!(access_split(word).is_none(), "{word:04X}");
+                continue;
+            }
+            let (low, high) = access_split(word).unwrap_or_else(|| panic!("{word:04X}"));
+            let (lo, hi) = match t {
+                Timing::Execute(own) => (own, own),
+                other => other.bounds().expect("bounded"),
+            };
+            assert_eq!(low.total(), lo.accesses, "{word:04X} low");
+            assert_eq!(high.total(), hi.accesses, "{word:04X} high");
+            checked += 1;
+        }
+        assert!(checked > 60_000, "{checked}");
+    }
+
+    #[test]
+    fn operands_land_where_their_mode_says() {
+        // MOV R1,R2: a fetch and three workspace accesses.
+        let (mov, _) = access_split(0xC081).expect("MOV R1,R2");
+        assert_eq!(
+            (mov.fetch, mov.workspace, mov.source, mov.destination),
+            (1, 3, None, None)
+        );
+        // MOV *R1+,@>1234: R1 read and written, the source read through it,
+        // the address word fetched, the destination read then written.
+        let (m, _) = access_split(0xC831).expect("MOV *R1+,@addr");
+        assert_eq!((m.fetch, m.workspace), (2, 2));
+        assert_eq!(
+            m.source.map(|o| (o.count, o.mode)),
+            Some((1, Mode::Autoincrement))
+        );
+        assert_eq!(
+            m.destination.map(|o| (o.count, o.mode)),
+            Some((2, Mode::Symbolic))
+        );
+        // BLWP @>1234: the two-word vector, then three stores to a workspace
+        // only known at run time.
+        let (b, _) = access_split(0x0420).expect("BLWP @addr");
+        assert_eq!((b.fetch, b.workspace, b.elsewhere), (2, 0, 3));
+        assert_eq!(b.source.map(|o| o.count), Some(2));
+        // DIV's overflow exit skips the quotient and remainder stores.
+        let (lo, hi) = access_split(0x3C81).expect("DIV R1,R2");
+        assert_eq!((lo.workspace, hi.workspace), (2, 5));
     }
 }
