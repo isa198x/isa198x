@@ -11,6 +11,16 @@
 //! their Table A or Table B cost on top. Where the cost depends on data rather
 //! than on the word, [`Timing`] lists each documented case instead of choosing
 //! one.
+//!
+//! `W` belongs to the machine, not the CPU, and it depends on the address. On
+//! the TI-99/4A, console ROM and scratchpad RAM take no wait states, and
+//! everything else takes at least 4 through the console's 16-to-8-bit
+//! interface, so `MOV R1,R2` costs 14 clock cycles from scratchpad and at
+//! least 30 from expansion RAM. The `machine198x` crate records each machine's
+//! regions. Table 3 gives only the total `M`, not which accesses are opcode
+//! fetches, workspace accesses or operand accesses, so applying one `W` to a
+//! whole instruction gives a bound, not an exact figure, when its accesses
+//! land in different regions.
 
 use super::{Class, decode};
 
