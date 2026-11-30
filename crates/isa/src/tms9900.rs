@@ -22,6 +22,8 @@
 
 use crate::{Endianness, InstructionSet};
 
+pub mod timing;
+
 /// The field layout of an instruction — one per TMS9900 instruction format.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Class {
