@@ -4078,6 +4078,12 @@ mod tests {
     }
 
     #[test]
+    fn z80_indexed_sll_disassembles() {
+        assert_eq!(one(&[0xDD, 0xCB, 0x05, 0x36]), "SLL (IX+$05)");
+        assert_eq!(one(&[0xFD, 0xCB, 0xFB, 0x36]), "SLL (IY-$05)");
+    }
+
+    #[test]
     fn z80n_jp_via_port_is_next_only() {
         let bytes = [0xED, 0x98, 0xDA, 0x34, 0x12];
         let next = disassemble_z80(&bytes, 0x8000, true);
