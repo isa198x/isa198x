@@ -22,6 +22,7 @@
 
 use crate::{Endianness, InstructionSet};
 
+pub mod status;
 pub mod timing;
 
 /// The field layout of an instruction — one per TMS9900 instruction format.
