@@ -306,8 +306,11 @@ pub struct OperandAccesses {
 ///
 /// TI's Table 3 gives only the total. This split is derived from the
 /// operation each instruction performs (data manual section 3.5) and from
-/// what each addressing mode adds (Address Modification Tables A and B), and
-/// a test holds its total to Table 3's for every opcode word:
+/// what each addressing mode adds (Address Modification Tables A and B).
+/// Two tests hold it: its total must equal Table 3's for every opcode word,
+/// and where each access lands must match the memory operations of MAME's
+/// TMS9900 microprograms, instruction by instruction and mode by mode, which
+/// catches an access filed under the wrong kind:
 ///
 /// - each word of the instruction is fetched once from its own address;
 /// - a write is preceded by a read of the same location, which is why `MOV`
@@ -635,5 +638,207 @@ mod tests {
         // DIV's overflow exit skips the quotient and remainder stores.
         let (lo, hi) = access_split(0x3C81).expect("DIV R1,R2");
         assert_eq!((lo.workspace, hi.workspace), (2, 5));
+    }
+
+    /// An independent check of where each access lands, not just how many
+    /// there are. MAME's TMS9900 core
+    /// (`emulators/multi-system/mame/src/devices/cpu/tms9900/tms9900.cpp`)
+    /// runs every instruction as a microprogram of explicit memory
+    /// operations. These counts are transcribed from those microprograms,
+    /// with general operands in symbolic mode (`@sym`) so an operand access
+    /// cannot pass for a register one. MAME is implementation precedent, not
+    /// a TI source; agreement with it is the check.
+    ///
+    /// Columns: fetch, workspace, source, destination, elsewhere, for the low
+    /// and the high case.
+    #[test]
+    fn the_split_matches_mames_microprograms() {
+        type Row = (u8, u8, u8, u8, u8);
+        // (mnemonic, extra opcode bits, MAME microprogram, low, high).
+        // @sym source is Ts = 10, S = 0 (0x0020); @sym destination is
+        // Td = 10, D = 0 (0x0800). A @sym operand adds one fetch.
+        let f1: Row = (3, 0, 1, 2, 0); // DATA_DERIVE x2, MEMORY_WRITE
+        let comp: Row = (3, 0, 1, 1, 0); // DATA_DERIVE x2, no write
+        let rows: &[(&str, u16, &str, Row, Row)] = &[
+            ("A", 0x0820, "f1_mp", f1, f1),
+            ("AB", 0x0820, "f1_mp", f1, f1),
+            ("S", 0x0820, "f1_mp", f1, f1),
+            ("SB", 0x0820, "f1_mp", f1, f1),
+            ("SOC", 0x0820, "f1_mp", f1, f1),
+            ("SOCB", 0x0820, "f1_mp", f1, f1),
+            ("SZC", 0x0820, "f1_mp", f1, f1),
+            ("SZCB", 0x0820, "f1_mp", f1, f1),
+            ("MOV", 0x0820, "f1_mp", f1, f1),
+            ("MOVB", 0x0820, "f1_mp", f1, f1),
+            ("C", 0x0820, "comp_mp", comp, comp),
+            ("CB", 0x0820, "comp_mp", comp, comp),
+            // DATA_DERIVE, MEMORY_READ of Rd.
+            ("COC", 0x0020, "f3_mp", (2, 1, 1, 0, 0), (2, 1, 1, 0, 0)),
+            ("CZC", 0x0020, "f3_mp", (2, 1, 1, 0, 0), (2, 1, 1, 0, 0)),
+            // ... and MEMORY_WRITE of Rd.
+            ("XOR", 0x0020, "xor_mp", (2, 2, 1, 0, 0), (2, 2, 1, 0, 0)),
+            // Read Rd, write Rd and Rd+1.
+            ("MPY", 0x0020, "mult_mp", (2, 3, 1, 0, 0), (2, 3, 1, 0, 0)),
+            // Read Rd, then ABORT on overflow; else read Rd+1, write both.
+            ("DIV", 0x0020, "div_mp", (2, 1, 1, 0, 0), (2, 4, 1, 0, 0)),
+            // Read the vector's WP, write four words of the new workspace,
+            // read the vector's PC.
+            ("XOP", 0x0020, "xop_mp", (2, 0, 1, 0, 6), (2, 0, 1, 0, 6)),
+            // DATA_DERIVE then MEMORY_WRITE to the same operand.
+            (
+                "CLR",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "SETO",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "INV",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "NEG",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "INC",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "INCT",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "DEC",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "DECT",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            (
+                "SWPB",
+                0x0020,
+                "clr_swpb_mp",
+                (2, 0, 2, 0, 0),
+                (2, 0, 2, 0, 0),
+            ),
+            // MEMORY_WRITE skipped when the operand is not negative.
+            ("ABS", 0x0020, "abs_mp", (2, 0, 1, 0, 0), (2, 0, 2, 0, 0)),
+            ("X", 0x0020, "x_mp", (2, 0, 1, 0, 0), (2, 0, 1, 0, 0)),
+            ("B", 0x0020, "b_mp", (2, 0, 1, 0, 0), (2, 0, 1, 0, 0)),
+            // ... and MEMORY_WRITE of R11.
+            ("BL", 0x0020, "bl_mp", (2, 1, 1, 0, 0), (2, 1, 1, 0, 0)),
+            // DATA_DERIVE reads the vector's WP; three writes to the new
+            // workspace; MEMORY_READ of the vector's PC, the operand's
+            // second word.
+            ("BLWP", 0x0020, "blwp_mp", (2, 0, 2, 0, 3), (2, 0, 2, 0, 3)),
+            // DATA_DERIVE, MEMORY_READ of R12.
+            ("LDCR", 0x0020, "ldcr_mp", (2, 1, 1, 0, 0), (2, 1, 1, 0, 0)),
+            // ... and MEMORY_WRITE of the operand.
+            ("STCR", 0x0020, "stcr_mp", (2, 1, 2, 0, 0), (2, 1, 2, 0, 0)),
+            ("SBO", 0, "sbz_sbo_mp", (1, 1, 0, 0, 0), (1, 1, 0, 0, 0)),
+            ("SBZ", 0, "sbz_sbo_mp", (1, 1, 0, 0, 0), (1, 1, 0, 0, 0)),
+            ("TB", 0, "tb_mp", (1, 1, 0, 0, 0), (1, 1, 0, 0, 0)),
+            ("JMP", 0, "jmp_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            ("JEQ", 0, "jmp_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            // Count 3: read Rw, write Rw.
+            ("SLA", 0x0030, "shift_mp", (1, 2, 0, 0, 0), (1, 2, 0, 0, 0)),
+            ("SRA", 0x0030, "shift_mp", (1, 2, 0, 0, 0), (1, 2, 0, 0, 0)),
+            ("SRC", 0x0030, "shift_mp", (1, 2, 0, 0, 0), (1, 2, 0, 0, 0)),
+            ("SRL", 0x0030, "shift_mp", (1, 2, 0, 0, 0), (1, 2, 0, 0, 0)),
+            // Count 0: R0 is read as well.
+            ("SLA", 0, "shift_mp", (1, 3, 0, 0, 0), (1, 3, 0, 0, 0)),
+            // Read the register, fetch the immediate, write the register.
+            ("AI", 0, "ai_ori_mp", (2, 2, 0, 0, 0), (2, 2, 0, 0, 0)),
+            ("ANDI", 0, "ai_ori_mp", (2, 2, 0, 0, 0), (2, 2, 0, 0, 0)),
+            ("ORI", 0, "ai_ori_mp", (2, 2, 0, 0, 0), (2, 2, 0, 0, 0)),
+            ("CI", 0, "ci_mp", (2, 1, 0, 0, 0), (2, 1, 0, 0, 0)),
+            // Fetch the immediate, write the register: no read first.
+            ("LI", 0, "li_mp", (2, 1, 0, 0, 0), (2, 1, 0, 0, 0)),
+            ("LWPI", 0, "lwpi_mp", (2, 0, 0, 0, 0), (2, 0, 0, 0, 0)),
+            ("LIMI", 0, "limi_mp", (2, 0, 0, 0, 0), (2, 0, 0, 0, 0)),
+            ("STWP", 0, "stwp_stst_mp", (1, 1, 0, 0, 0), (1, 1, 0, 0, 0)),
+            ("STST", 0, "stwp_stst_mp", (1, 1, 0, 0, 0), (1, 1, 0, 0, 0)),
+            ("IDLE", 0, "external_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            ("RSET", 0, "external_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            ("CKON", 0, "external_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            ("CKOF", 0, "external_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            ("LREX", 0, "external_mp", (1, 0, 0, 0, 0), (1, 0, 0, 0, 0)),
+            // Read R13, R14 and R15 of the current workspace.
+            ("RTWP", 0, "rtwp_mp", (1, 3, 0, 0, 0), (1, 3, 0, 0, 0)),
+        ];
+        let row = |a: &Accesses| -> Row {
+            (
+                a.fetch,
+                a.workspace,
+                a.source.map_or(0, |o| o.count),
+                a.destination.map_or(0, |o| o.count),
+                a.elsewhere,
+            )
+        };
+        let mut covered = std::collections::BTreeSet::new();
+        for &(mnemonic, bits, mp, low, high) in rows {
+            let word = crate::tms9900::lookup(mnemonic).expect(mnemonic).base | bits;
+            let (l, h) = access_split(word).unwrap_or_else(|| panic!("{mnemonic}"));
+            assert_eq!((row(&l), row(&h)), (low, high), "{mnemonic} ({mp})");
+            covered.insert(mnemonic);
+        }
+        // Every instruction except the jumps beyond the two above is listed.
+        for insn in INSTRUCTIONS {
+            assert!(
+                covered.contains(insn.mnemonic) || insn.class == Class::Jump,
+                "{} has no MAME row",
+                insn.mnemonic
+            );
+        }
+    }
+
+    /// MAME's `data_derivation` subprogram, one row per addressing mode:
+    /// what each adds on top of the operand's own access.
+    #[test]
+    fn modes_match_mames_data_derivation() {
+        // MOV <mode>,R2: Rx is a register read; *Rx adds a register read;
+        // @sym a fetch; @sym(Rx) a register read and a fetch; *Rx+ a
+        // register read and write.
+        for (ts_s, fetch, workspace, source) in [
+            (0x0001, 1, 3, None),
+            (0x0011, 1, 3, Some((1, Mode::Indirect))),
+            (0x0020, 2, 2, Some((1, Mode::Symbolic))),
+            (0x0021, 2, 3, Some((1, Mode::Indexed))),
+            (0x0031, 1, 4, Some((1, Mode::Autoincrement))),
+        ] {
+            let (a, _) = access_split(0xC080 | ts_s).expect("MOV");
+            assert_eq!(
+                (a.fetch, a.workspace, a.source.map(|o| (o.count, o.mode))),
+                (fetch, workspace, source),
+                "{ts_s:04X}"
+            );
+        }
     }
 }
