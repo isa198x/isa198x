@@ -45,8 +45,9 @@
 //! 16-bit index ops, `(IX+d)`/`(IY+d)` load/store/ALU/INC/DEC, the two-operand
 //! `LD (IX+d),n`, and the `DD CB`/`FD CB` bit/rotate forms. The **documented**
 //! Z80 is complete, including the widely supported undocumented IXH/IXL and
-//! IYH/IYL half-register forms. Undocumented SLL `(IX+d)` remains omitted, and
-//! the Spectrum Next's Z80N opcodes are a separate extension.
+//! IYH/IYL half-register forms and the undocumented `SLL`, including
+//! `SLL (IX+d)`/`(IY+d)`. The Spectrum Next's Z80N opcodes are a separate
+//! extension.
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};
 
@@ -148,6 +149,20 @@ const fn form_ddcb(
         cycles,
         flags,
         undocumented: false,
+    }
+}
+
+/// Build an undocumented `DD CB`/`FD CB` form (the indexed `SLL`).
+const fn form_ddcb_u(
+    opcode: &'static [u8],
+    suffix: &'static [u8],
+    mode: &'static str,
+    cycles: Cycles,
+    flags: &'static str,
+) -> Form {
+    Form {
+        undocumented: true,
+        ..form_ddcb(opcode, suffix, mode, cycles, flags)
     }
 }
 
@@ -851,8 +866,11 @@ const INSTRUCTIONS: &[Instruction] = &[
     // ===================== DD prefix (IX) / FD prefix (IY) =====================
     // The index-register group. A mnemonic's IX/IY forms live on their own
     // entries (find_form scans all entries with a mnemonic), keeping this group
-    // readable. The undocumented SLL (IX+d)/(IY+d) is omitted. DD CB / FD CB forms carry the
-    // displacement before a trailing opcode byte (see form_ddcb).
+    // readable. DD CB / FD CB forms carry the displacement before a trailing
+    // opcode byte (see form_ddcb). The undocumented SLL (IX+d)/(IY+d) is the
+    // CB-group SLL (HL) slot, 0x36, under the index prefix (FUSE 1.7.0
+    // opcodes_ddfdcb.dat); like the other indexed shifts it costs 23 T-states
+    // (syntheses/sinclair-zx-spectrum/z80-instruction-timing.md, section 10).
 
     // --- Undocumented IX byte halves (DD) ---
     inst!("LD", "Load IX byte halves", [
@@ -989,6 +1007,7 @@ const INSTRUCTIONS: &[Instruction] = &[
     inst!("RR",  "Rotate right (IX+d)",          [form_ddcb(&[0xDD, 0xCB], &[0x1E], "(IX+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SLA", "Shift left arithmetic (IX+d)", [form_ddcb(&[0xDD, 0xCB], &[0x26], "(IX+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SRA", "Shift right arithmetic (IX+d)",[form_ddcb(&[0xDD, 0xCB], &[0x2E], "(IX+d)", Cycles::fixed(23), "SZHPNC")]),
+    inst!("SLL", "Shift left logical (IX+d) (undocumented)", [form_ddcb_u(&[0xDD, 0xCB], &[0x36], "(IX+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SRL", "Shift right logical (IX+d)",   [form_ddcb(&[0xDD, 0xCB], &[0x3E], "(IX+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("BIT", "Test bit (IX+d)", [
         form_ddcb(&[0xDD, 0xCB], &[0x46], "0,(IX+d)", Cycles::fixed(20), "SZHPN"),
@@ -1075,6 +1094,7 @@ const INSTRUCTIONS: &[Instruction] = &[
     inst!("RR",  "Rotate right (IY+d)",          [form_ddcb(&[0xFD, 0xCB], &[0x1E], "(IY+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SLA", "Shift left arithmetic (IY+d)", [form_ddcb(&[0xFD, 0xCB], &[0x26], "(IY+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SRA", "Shift right arithmetic (IY+d)",[form_ddcb(&[0xFD, 0xCB], &[0x2E], "(IY+d)", Cycles::fixed(23), "SZHPNC")]),
+    inst!("SLL", "Shift left logical (IY+d) (undocumented)", [form_ddcb_u(&[0xFD, 0xCB], &[0x36], "(IY+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("SRL", "Shift right logical (IY+d)",   [form_ddcb(&[0xFD, 0xCB], &[0x3E], "(IY+d)", Cycles::fixed(23), "SZHPNC")]),
     inst!("BIT", "Test bit (IY+d)", [
         form_ddcb(&[0xFD, 0xCB], &[0x46], "0,(IY+d)", Cycles::fixed(20), "SZHPN"),
@@ -1247,6 +1267,27 @@ mod tests {
             SET.find_form("JP", "C,nn").map(|f| f.opcode),
             Some(&[0xDA][..])
         );
+    }
+
+    #[test]
+    fn indexed_sll_is_undocumented_and_costs_like_its_neighbours() {
+        for (mode, prefix) in [("(IX+d)", 0xDD), ("(IY+d)", 0xFD)] {
+            let sll = SET.find_form("SLL", mode).expect(mode);
+            let srl = SET.find_form("SRL", mode).expect(mode);
+            assert_eq!(sll.opcode, &[prefix, 0xCB], "{mode}");
+            assert_eq!(sll.suffix, &[0x36], "{mode}");
+            assert_eq!(sll.len(), 4, "{mode}");
+            assert!(sll.undocumented, "{mode}");
+            assert!(!srl.undocumented, "{mode}");
+            let cost = |f: &Form| (f.cycles.base, f.cycles.page_cross, f.cycles.branch_taken);
+            assert_eq!(cost(sll), (23, 0, 0), "{mode}");
+            assert_eq!(cost(sll), cost(srl), "{mode}");
+            assert_eq!(sll.flags, srl.flags, "{mode}");
+            assert_eq!(sll.operands, srl.operands, "{mode}");
+            // The CB-group SLL (HL) slot under the index prefix.
+            let hl = SET.find_form("SLL", "(HL)").expect("SLL (HL)");
+            assert_eq!(hl.opcode[1], sll.suffix[0], "{mode}");
+        }
     }
 
     /// Spot-checks transcribed from the Fuse/ZEXALL-validated Emu198x decoder.

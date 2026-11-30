@@ -553,7 +553,7 @@ mod row_tests {
     #[test]
     fn rows_carry_the_undocumented_marker() {
         let marked = crate::z80::SET.rows().filter(|r| r.undocumented).count();
-        assert_eq!(marked, 100, "the Z80 declares 100 undocumented forms");
+        assert_eq!(marked, 102, "the Z80 declares 102 undocumented forms");
 
         let six = |name| {
             crate::mos6809::rows()
