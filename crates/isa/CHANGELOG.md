@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.15](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.14...isa198x-v0.1.15) - 2026-11-30
+
+### Added
+
+- *(tms9900)* split each instruction's memory accesses by where they land
+
 ## [0.1.14](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.13...isa198x-v0.1.14) - 2026-11-30
 
 ### Added
