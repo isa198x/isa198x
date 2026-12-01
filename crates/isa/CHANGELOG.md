@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.17...isa198x-v0.1.18) - 2026-12-01
+
+### Added
+
+- *(z8000)* give every instruction form its clock cycles
+
 ## [0.1.17](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.16...isa198x-v0.1.17) - 2026-12-01
 
 ### Added

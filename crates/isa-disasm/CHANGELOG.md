@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.17...isa198x-disasm-v0.1.18) - 2026-12-01
+
+### Added
+
+- *(z8000)* give every instruction form its clock cycles
+
+### Fixed
+
+- *(z8000)* stop decoding base-address loads as LDR
+
 ## [0.1.13](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.12...isa198x-disasm-v0.1.13) - 2026-11-30
 
 ### Fixed
