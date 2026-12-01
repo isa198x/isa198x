@@ -32,8 +32,10 @@
 //! Every opcode is validated byte-for-byte against `asl` (`cpu Z8002`).
 //!
 //! [`timing`] gives each form's clock cycles, nonsegmented and segmented,
-//! from Zilog's own manual.
+//! and [`status`] each instruction's effect on the flags, both from Zilog's
+//! own manual.
 
+pub mod status;
 pub mod timing;
 
 use crate::{Endianness, InstructionSet};
