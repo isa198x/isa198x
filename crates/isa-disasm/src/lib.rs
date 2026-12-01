@@ -3735,8 +3735,11 @@ fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16) -> Option<(String, usiz
             2,
         )),
         // Register in the low nibble, then a signed `target − (PC + 4)` offset.
+        // The high nibble is zero; anything else there is a base register,
+        // and the word is a base-address `LD`/`LDL`/`LDA`, which this
+        // decoder does not cover.
         MiscKind::Ldr => {
-            if pos + 4 > code.len() {
+            if hi != 0 || pos + 4 > code.len() {
                 return None;
             }
             let reg = z8000_reg(low, m.size);
@@ -4056,6 +4059,23 @@ fn render_ca65(mnemonic: &str, mode: &str, vals: &[i64], addr: u16, len: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `31 01 0005` is `LDR R1,addr`; with a register in the high nibble,
+    /// `31 21 0005` is asl's `LD R1,R2(#5)`, a base-address load, and must
+    /// not come out as `LDR`.
+    #[test]
+    fn z8000_ldr_needs_no_base_register() {
+        let text = |b: &[u8]| {
+            disassemble_z8000(b, 0x1000)
+                .iter()
+                .map(|l| l.text.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(text(&[0x31, 0x01, 0x00, 0x05]), ["ldr r1,01009H"]);
+        assert_eq!(text(&[0x33, 0x01, 0x00, 0x05]), ["ldr 01009H,r1"]);
+        let base = text(&[0x31, 0x21, 0x00, 0x05]);
+        assert!(base.iter().all(|t| !t.starts_with("ldr")), "{base:?}");
+    }
 
     fn one(bytes: &[u8]) -> String {
         let lines = disassemble_z80(bytes, 0x8000, false);
