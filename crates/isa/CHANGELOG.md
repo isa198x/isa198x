@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.21](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.20...isa198x-v0.1.21) - 2026-12-01
+
+### Added
+
+- *(m68k)* record each instruction's effect on the condition codes
+
 ## [0.1.20](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.19...isa198x-v0.1.20) - 2026-12-01
 
 ### Added
