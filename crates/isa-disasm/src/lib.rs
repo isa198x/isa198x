@@ -542,7 +542,43 @@ fn match_m68k(code: &[u8], pos: usize) -> Option<(&'static str, &'static m68k::F
 /// ```
 #[must_use]
 pub fn m68k_timing(code: &[u8]) -> Option<isa::m68k::timing::Timing> {
-    use isa::m68k::timing::{Ea, Operand, timing};
+    let (mnemonic, size, operands) = m68k_operands(code)?;
+    isa::m68k::timing::timing(mnemonic, size, &operands)
+}
+
+/// The condition-code effects of the 68000 instruction at the start of
+/// `code`, from [`isa::m68k::status`]. `ANDI`, `ORI` and `EORI` into `CCR` or
+/// `SR` read their immediate word, so they name just the flags it selects.
+///
+/// Returns `None` for a word the decoder leaves as data.
+///
+/// ```
+/// use isa198x_disasm::m68k_status;
+/// // ADDX.W D1,D0 reads X and Z; ORI #$10,CCR sets X.
+/// assert_eq!(m68k_status(&[0xD1, 0x41]).expect("documented").read, 0x14);
+/// assert_eq!(m68k_status(&[0x00, 0x3C, 0x00, 0x10]).expect("documented").set, 0x10);
+/// ```
+#[must_use]
+pub fn m68k_status(code: &[u8]) -> Option<isa::m68k::status::StatusEffects> {
+    use isa::m68k::timing::Operand;
+    let (mnemonic, _, operands) = m68k_operands(code)?;
+    if let [_, Operand::Ccr | Operand::Sr] = operands.as_slice()
+        && let Some(data) = code.get(2..4)
+    {
+        return isa::m68k::status::immediate_effects(
+            mnemonic,
+            u16::from_be_bytes([data[0], data[1]]),
+        )
+        .or_else(|| isa::m68k::status::status_effects(mnemonic, &operands));
+    }
+    isa::m68k::status::status_effects(mnemonic, &operands)
+}
+
+/// The mnemonic, size and operand shapes of the 68000 instruction at the
+/// start of `code`, as [`isa::m68k::timing`] and [`isa::m68k::status`] key
+/// them.
+fn m68k_operands(code: &[u8]) -> Option<(&'static str, Size, Vec<isa::m68k::timing::Operand>)> {
+    use isa::m68k::timing::{Ea, Operand};
     if code.len() < 2 {
         return None;
     }
@@ -599,7 +635,7 @@ pub fn m68k_timing(code: &[u8]) -> Option<isa::m68k::timing::Timing> {
             }
         });
     }
-    timing(mnemonic, size, &operands)
+    Some((mnemonic, size, operands))
 }
 
 /// Render a matched 68000 form, reading extension words as each slot needs.

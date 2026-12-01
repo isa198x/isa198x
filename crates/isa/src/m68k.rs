@@ -11,9 +11,11 @@
 //!
 //! The 68000 is big-endian: every word is emitted high byte first.
 //!
-//! [`timing`] gives each instruction's clock periods and bus cycles, from
-//! Motorola's own manual.
+//! [`timing`] gives each instruction's clock periods and bus cycles, and
+//! [`status`] its effect on the condition codes, both from Motorola's own
+//! manuals.
 
+pub mod status;
 pub mod timing;
 
 /// Operation size.
