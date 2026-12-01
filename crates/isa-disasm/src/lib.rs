@@ -3003,6 +3003,83 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
     out
 }
 
+/// The clock cycles of the Z8000 instruction at the start of `code`, from
+/// [`isa::z8000::timing`]: the fewest and the most, with `None` for no limit.
+/// `seg` selects the segmented Z8001; its direct and indexed addresses are
+/// the long-offset form, the only one this decoder reads.
+///
+/// Returns `None` for a word the decoder leaves as data, and for a form the
+/// manual gives no single figure for in that model.
+///
+/// ```
+/// // ADD R1,@R2 is 7 cycles; JP NE,@R8 is 7 not taken and 10 taken.
+/// assert_eq!(isa198x_disasm::z8000_cycles(&[0x01, 0x21], false), Some((7, Some(7))));
+/// assert_eq!(isa198x_disasm::z8000_cycles(&[0x1E, 0x8E], false), Some((7, Some(10))));
+/// ```
+#[must_use]
+pub fn z8000_cycles(code: &[u8], seg: bool) -> Option<(u32, Option<u32>)> {
+    use isa::z8000::timing::{Model, Shape, Timing, timing};
+    let line = disassemble_z8000_impl(code, 0, seg).into_iter().next()?;
+    let (mnemonic, operands) = line.text.split_once(' ').unwrap_or((&line.text, ""));
+    if matches!(mnemonic, "word" | "byte") {
+        return None;
+    }
+    let mut shapes = Vec::new();
+    let (mut count, mut condition) = (None, false);
+    for op in operands.split(',').filter(|o| !o.is_empty()) {
+        let shape = if op.starts_with('@') {
+            Shape::Indirect
+        } else if let Some(n) = op.strip_prefix('#') {
+            count = match n.strip_suffix('H') {
+                Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                None => n.parse().ok(),
+            };
+            if code[0] >> 4 == 0xC {
+                Shape::ShortImmediate
+            } else {
+                Shape::Immediate
+            }
+        } else if let Some((base, index)) = op.split_once('(') {
+            if base.starts_with('r') {
+                if index.starts_with('#') {
+                    Shape::BaseAddress
+                } else {
+                    Shape::BaseIndexed
+                }
+            } else {
+                Shape::Indexed
+            }
+        } else if op.starts_with(|c: char| c.is_ascii_digit() || c == '<') {
+            Shape::Direct
+        } else if op.strip_prefix('r').is_some_and(|r| {
+            r.trim_start_matches(['h', 'l', 'r', 'q'])
+                .parse::<u8>()
+                .is_ok()
+        }) {
+            Shape::Register
+        } else {
+            // A condition code, flags, an interrupt type or a control register.
+            condition = true;
+            continue;
+        };
+        shapes.push(shape);
+    }
+    let timing = timing(mnemonic, &shapes)?;
+    let model = if seg {
+        Model::SegmentedLong
+    } else {
+        Model::Nonsegmented
+    };
+    match timing {
+        // With no condition code, JP and RET always branch.
+        Timing::Branch { taken, .. } if !condition => {
+            let t = u32::from(taken.get(model));
+            Some((t, Some(t)))
+        }
+        _ => timing.bounds(model, count),
+    }
+}
+
 /// Render a non-segmented Z8002 disassembly as reassemblable `asl` source.
 #[must_use]
 pub fn listing_z8000(code: &[u8], origin: u16) -> String {

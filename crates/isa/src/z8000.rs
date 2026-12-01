@@ -30,6 +30,11 @@
 //! long immediates are 32 bits (two words).
 //!
 //! Every opcode is validated byte-for-byte against `asl` (`cpu Z8002`).
+//!
+//! [`timing`] gives each form's clock cycles, nonsegmented and segmented,
+//! from Zilog's own manual.
+
+pub mod timing;
 
 use crate::{Endianness, InstructionSet};
 
