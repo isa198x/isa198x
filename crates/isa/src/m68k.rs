@@ -10,6 +10,11 @@
 //! (`reference/by-topic/cpu-68000/m68000prm.md`).
 //!
 //! The 68000 is big-endian: every word is emitted high byte first.
+//!
+//! [`timing`] gives each instruction's clock periods and bus cycles, from
+//! Motorola's own manual.
+
+pub mod timing;
 
 /// Operation size.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

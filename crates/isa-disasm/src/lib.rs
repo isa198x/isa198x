@@ -463,9 +463,16 @@ fn ea_bit(mode: u16, reg: u16) -> u16 {
 }
 
 /// Decode the one instruction at `pos`, returning its rendered text and byte
-/// length. Among all forms whose fixed bits match and whose fields are valid,
-/// the most specific (most fixed bits) wins — so e.g. `addi` beats `move`.
+/// length.
 fn decode_m68k(code: &[u8], pos: usize, addr: u32) -> Option<(String, usize)> {
+    let (mnemonic, form, size) = match_m68k(code, pos)?;
+    render_m68k(mnemonic, form, size, be16(code, pos), code, pos, addr)
+}
+
+/// The mnemonic, form and size of the instruction word at `pos`. Among all
+/// forms whose fixed bits match and whose fields are valid, the most specific
+/// (most fixed bits) wins — so e.g. `addi` beats `move`.
+fn match_m68k(code: &[u8], pos: usize) -> Option<(&'static str, &'static m68k::Form, Size)> {
     let word = be16(code, pos);
     let mut best: Option<(&str, &m68k::Form, Size, u32)> = None;
     for insn in m68k::SET.instructions {
@@ -516,7 +523,83 @@ fn decode_m68k(code: &[u8], pos: usize, addr: u32) -> Option<(String, usize)> {
         }
     }
     let (mnemonic, form, size, _) = best?;
-    render_m68k(mnemonic, form, size, word, code, pos, addr)
+    Some((mnemonic, form, size))
+}
+
+/// The timing of the 68000 instruction at the start of `code`, from
+/// [`isa::m68k::timing`]. `MOVEM` reads its register list from the word after
+/// the opcode; nothing else reads past the opcode word.
+///
+/// Returns `None` for a word the decoder leaves as data, and for a form the
+/// manual does not price.
+///
+/// ```
+/// // ADD.W D1,D0 is 4 clock periods; BNE.S is 10 taken and 8 not.
+/// let add = isa198x_disasm::m68k_timing(&[0xD0, 0x41]).expect("priced");
+/// assert_eq!(add.bounds(0), (4, 4));
+/// let bne = isa198x_disasm::m68k_timing(&[0x66, 0xFE]).expect("priced");
+/// assert_eq!(bne.bounds(0), (8, 10));
+/// ```
+#[must_use]
+pub fn m68k_timing(code: &[u8]) -> Option<isa::m68k::timing::Timing> {
+    use isa::m68k::timing::{Ea, Operand, timing};
+    if code.len() < 2 {
+        return None;
+    }
+    let (mnemonic, form, size) = match_m68k(code, 0)?;
+    let word = be16(code, 0);
+    let mut operands = Vec::with_capacity(form.operands.len());
+    for slot in form.operands {
+        operands.push(match slot {
+            Slot::Dn { .. } => Operand::Ea(Ea::DataRegister),
+            Slot::An { .. } => Operand::Ea(Ea::AddressRegister),
+            Slot::AddrIndirect { mode: 4, .. } => Operand::Ea(Ea::PreDecrement),
+            Slot::AddrIndirect { .. } => Operand::Ea(Ea::PostIncrement),
+            Slot::MovepDisp => Operand::Ea(Ea::Displacement),
+            Slot::ImmWord | Slot::ImmSized => Operand::Ea(Ea::Immediate),
+            Slot::Quick8 => Operand::Quick((word & 0xFF) as u8),
+            Slot::Quick3 { shift } => match (word >> shift) & 7 {
+                0 => Operand::Quick(8),
+                n => Operand::Quick(n as u8),
+            },
+            Slot::Vec4 => Operand::Vector,
+            Slot::Ccr => Operand::Ccr,
+            Slot::Sr => Operand::Sr,
+            Slot::Usp => Operand::Usp,
+            Slot::BranchW => Operand::Branch {
+                word: word & 0xFF == 0,
+            },
+            Slot::DispW => Operand::Displacement,
+            Slot::RegList => {
+                let mask = code.get(2..4)?;
+                Operand::Registers((mask[0].count_ones() + mask[1].count_ones()) as u8)
+            }
+            Slot::Ea { shift, dest, .. } => {
+                let field = (word >> shift) & 0x3F;
+                let (mode, reg) = if *dest {
+                    (field & 7, (field >> 3) & 7)
+                } else {
+                    ((field >> 3) & 7, field & 7)
+                };
+                Operand::Ea(match (mode, reg) {
+                    (0, _) => Ea::DataRegister,
+                    (1, _) => Ea::AddressRegister,
+                    (2, _) => Ea::Indirect,
+                    (3, _) => Ea::PostIncrement,
+                    (4, _) => Ea::PreDecrement,
+                    (5, _) => Ea::Displacement,
+                    (6, _) => Ea::Indexed,
+                    (7, 0) => Ea::AbsoluteShort,
+                    (7, 1) => Ea::AbsoluteLong,
+                    (7, 2) => Ea::PcDisplacement,
+                    (7, 3) => Ea::PcIndexed,
+                    (7, 4) => Ea::Immediate,
+                    _ => return None,
+                })
+            }
+        });
+    }
+    timing(mnemonic, size, &operands)
 }
 
 /// Render a matched 68000 form, reading extension words as each slot needs.
