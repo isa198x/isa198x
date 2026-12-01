@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.17](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.16...isa198x-v0.1.17) - 2026-12-01
+
+### Added
+
+- *(cp1610)* record each instruction's effect on the status flags
+
 ## [0.1.16](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.15...isa198x-v0.1.16) - 2026-12-01
 
 ### Added
