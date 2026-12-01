@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "isa198x"
-version = "0.1.15"
+version = "0.1.16"
 
 [[package]]
 name = "isa198x-disasm"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "isa198x",
 ]
