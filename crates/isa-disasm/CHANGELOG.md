@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.20](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.19...isa198x-disasm-v0.1.20) - 2026-12-01
+
+### Added
+
+- *(m68k)* give every instruction its clock periods and bus cycles
+
 ## [0.1.18](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.17...isa198x-disasm-v0.1.18) - 2026-12-01
 
 ### Added
