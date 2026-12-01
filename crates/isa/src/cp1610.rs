@@ -24,6 +24,11 @@
 //! — completing the CPU. Every base opcode is validated
 //! byte-for-byte against `asl` (`cpu CP-1600`) — see
 //! `crates/asm198x/tests/conformance.rs`.
+//!
+//! [`timing`] gives each instruction's cycles and memory accesses, from GI's
+//! own manual.
+
+pub mod timing;
 
 use crate::{Endianness, InstructionSet};
 
