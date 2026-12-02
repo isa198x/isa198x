@@ -2299,6 +2299,49 @@ impl Adjust {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Extended and reserved opcodes
+// ---------------------------------------------------------------------------
+
+/// Top bytes Zilog's opcode map (*Z8000 CPU Technical Manual*, Appendix C,
+/// page C-1) marks **EXTEND INST**: the Extended Processing Architecture
+/// templates of §6.8, executed by an EPU, or trapped when the FCW's EPA bit is
+/// clear. No assembler instruction encodes to them, and nothing here decodes
+/// them.
+pub const EXTENDED_TOPS: &[u8] = &[0x0E, 0x0F, 0x4E, 0x4F, 0x8E, 0x8F];
+
+/// Top bytes the opcode map marks **RSVD**: "Reserved Instructions (RSVD)
+/// should not be used. The result of their execution is not defined."
+pub const RESERVED_TOPS: &[u8] = &[0x36, 0x38, 0x78, 0x7E, 0x9D, 0x9F, 0xB9, 0xBF];
+
+/// Reserved cells *within* a top byte, as `(top, low nibble of the second
+/// byte)`, from the map's tables 1 and 2 (page C-2).
+pub const RESERVED_CELLS: &[(u8, u8)] = &[
+    (0x0C, 3),
+    (0x0D, 3),
+    (0x0C, 7),
+    (0x0D, 7),
+    (0x4C, 3),
+    (0x4D, 3),
+    (0x4C, 7),
+    (0x4D, 7),
+    (0x8C, 3),
+    (0x8C, 5),
+    (0x8C, 7),
+    (0x1C, 0),
+    (0x5C, 0),
+    (0x9C, 0),
+];
+
+/// Whether the opcode map marks this first word extended or reserved.
+#[must_use]
+pub fn extended_or_reserved(word: u16) -> bool {
+    let (top, low) = ((word >> 8) as u8, (word & 0xF) as u8);
+    EXTENDED_TOPS.contains(&top)
+        || RESERVED_TOPS.contains(&top)
+        || RESERVED_CELLS.contains(&(top, low))
+}
+
 /// Operand size, which fixes register naming and immediate width.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Size {
