@@ -11,11 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- *(z8000)* decode the dynamic shifts, LDM, DAB, LDAR and TESTL
-
-### Fixed
-
-- *(z8000)* exemplify a segmented LDM with an even pointer
+- *(z8000)* the dynamic shifts (`SDA`/`SDL` and their byte and long forms), `LDM`, `DAB`, `LDAR` and `TESTL`, which `asl` assembles and the spec had no entries for. They come in three new tables, `DYNAMIC_SHIFTS`, `MULTIPLE` and `ADJUSTS`. `TESTL` joins `MONO`, and `LDAR` joins `MISC` as a load-only relative form; `Misc::has_store` says which relative loads also have a store. The base-address and base-indexed operands of `LD`/`LDB`/`LDL`/`LDA` are still missing (asm198x/asm198x#1131).
 
 ## [0.1.21](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.20...isa198x-v0.1.21) - 2026-12-01
 
