@@ -2002,10 +2002,18 @@ impl Multiple {
     /// One representative encoding in `mode`: the opcode word, and the
     /// register word (`R1`, three registers). `None` for a mode this entry
     /// does not allow.
+    ///
+    /// `seg` selects the segmented Z8001, where an `@RRn` pointer is a pair
+    /// and so must be even.
     #[must_use]
-    pub fn exemplar(&self, mode: &str) -> Option<(u16, u16)> {
+    pub fn exemplar(&self, mode: &str, seg: bool) -> Option<(u16, u16)> {
         let mode = mode.strip_suffix(", store").unwrap_or(mode);
         let (mm, field) = mm_of(mode)?;
+        let field = if seg && mode == "indirect register" {
+            lowest_register(Size::Long)
+        } else {
+            field
+        };
         (self.modes & mode_of(mm as u8, field) != 0).then(|| {
             (
                 first_word(mm, self.base6, field, u16::from(self.subop)),
