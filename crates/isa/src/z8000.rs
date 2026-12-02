@@ -2064,6 +2064,113 @@ impl Based {
 }
 
 // ---------------------------------------------------------------------------
+// Immediate to memory: LD / LDB / CP / CPB
+// ---------------------------------------------------------------------------
+
+/// A load or compare of an **immediate into memory**: `LD @Rd,#data`,
+/// `CP addr,#data`. The first word has the single-operand layout, `MM base6 |
+/// field << 4 | subop` (`base6` 0x0D word, 0x0C byte), the memory operand
+/// reached by IR / DA / X. Any address comes first, then the immediate word; a
+/// byte immediate is replicated into both halves of it.
+pub struct MemoryImmediate {
+    pub mnemonic: &'static str,
+    pub base6: u8,
+    /// The low-nibble sub-op: `LD` 5, `CP` 1.
+    pub subop: u8,
+    pub size: Size,
+    pub summary: &'static str,
+}
+
+/// The modes a [`MemoryImmediate`] operand allows.
+pub const MEMORY_IMMEDIATE_MODES: u8 = IR | DA | X;
+
+/// The immediate-to-memory loads and compares.
+pub const MEMORY_IMMEDIATE: &[MemoryImmediate] = &[
+    MemoryImmediate {
+        mnemonic: "LD",
+        base6: 0x0D,
+        subop: 5,
+        size: Size::Word,
+        summary: "Load immediate into memory",
+    },
+    MemoryImmediate {
+        mnemonic: "LDB",
+        base6: 0x0C,
+        subop: 5,
+        size: Size::Byte,
+        summary: "Load immediate byte into memory",
+    },
+    MemoryImmediate {
+        mnemonic: "CP",
+        base6: 0x0D,
+        subop: 1,
+        size: Size::Word,
+        summary: "Compare memory with immediate",
+    },
+    MemoryImmediate {
+        mnemonic: "CPB",
+        base6: 0x0C,
+        subop: 1,
+        size: Size::Byte,
+        summary: "Compare memory byte with immediate",
+    },
+];
+
+/// Find an immediate-to-memory entry by mnemonic (case-insensitive).
+#[must_use]
+pub fn memory_immediate_lookup(mnemonic: &str) -> Option<&'static MemoryImmediate> {
+    MEMORY_IMMEDIATE
+        .iter()
+        .find(|m| m.mnemonic.eq_ignore_ascii_case(mnemonic))
+}
+
+/// Decode an immediate-to-memory entry from the opcode's top byte and its
+/// second byte's nibbles, or `None` — including for a register or immediate
+/// mode, which this family does not have.
+#[must_use]
+pub fn memory_immediate_decode(top: u8, field: u8, low: u8) -> Option<&'static MemoryImmediate> {
+    let mode = mode_of(top >> 6, u16::from(field));
+    if MEMORY_IMMEDIATE_MODES & mode == 0 {
+        return None;
+    }
+    MEMORY_IMMEDIATE
+        .iter()
+        .find(|m| m.base6 == top & 0x3F && m.subop == low)
+}
+
+/// The row labels, one per mode. They name the immediate because `LD` and `CP`
+/// already have rows for these modes as the *source* of a register load or
+/// compare.
+const MEMORY_IMMEDIATE_ROWS: [(&str, &str); 3] = [
+    ("immediate to indirect register", "indirect register"),
+    ("immediate to direct address", "direct address"),
+    ("immediate to indexed", "indexed"),
+];
+
+impl MemoryImmediate {
+    /// This entry's row labels.
+    pub fn modes(&self) -> impl Iterator<Item = &'static str> {
+        MEMORY_IMMEDIATE_ROWS.iter().map(|(label, _)| *label)
+    }
+
+    /// One representative opcode word in `mode` (pointer `R2`, a pair on the
+    /// Z8001), or `None` for a label that is not this family's.
+    #[must_use]
+    pub fn exemplar(&self, mode: &str, seg: bool) -> Option<u16> {
+        let (_, plain) = MEMORY_IMMEDIATE_ROWS
+            .iter()
+            .find(|(label, _)| *label == mode)?;
+        let (mm, field) = mm_of(plain)?;
+        let field = if seg && *plain == "indirect register" {
+            lowest_register(Size::Long)
+        } else {
+            field
+        };
+        Some(first_word(mm, self.base6, field, u16::from(self.subop)))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Load multiple: LDM
 // ---------------------------------------------------------------------------
 
@@ -2711,18 +2818,19 @@ fn modes_of(modes: u8, store: bool) -> impl Iterator<Item = &'static str> {
 
 /// Every encoding row this spec declares.
 ///
-/// The Z8000 is authored as **seventeen tables with seventeen row types**, one
+/// The Z8000 is authored as **eighteen tables with eighteen row types**, one
 /// per instruction family, because the families encode nothing like each
 /// other: a dyadic operation carries an addressing-mode field, a block move
 /// carries a shape and a control nibble, a control instruction may be a whole
 /// fixed word. There is no single table to iterate, so the rows chain them.
 ///
-/// Three of the seventeen carry an explicit **addressing-mode bitmask** — the
+/// Three of the eighteen carry an explicit **addressing-mode bitmask** — the
 /// dyadic family, `Jump`-kind control transfers and `LDM` — and those
 /// enumerate one row per allowed mode, because that is the axis the spec
 /// itself distinguishes on. The based loads always have both of their two
-/// modes, one row each. The other thirteen have no mode axis: one entry is
-/// one encoding, and the family or kind names it.
+/// modes, and the immediate-to-memory family all three of its, one row each.
+/// The other thirteen have no mode axis: one entry is one encoding, and the
+/// family or kind names it.
 ///
 /// `undocumented` is `false` throughout — this spec declares none.
 pub fn rows() -> impl Iterator<Item = crate::Row> {
@@ -2768,6 +2876,9 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
     let dynamic_shifts = DYNAMIC_SHIFTS
         .iter()
         .map(move |i| row(i.mnemonic, "dynamic shift"));
+    let memory_immediate = MEMORY_IMMEDIATE
+        .iter()
+        .flat_map(move |i| i.modes().map(move |m| row(i.mnemonic, m)));
     let based = BASED
         .iter()
         .flat_map(move |i| i.modes().into_iter().map(move |m| row(i.mnemonic, m)));
@@ -2792,6 +2903,7 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
         .chain(dynamic_shifts)
         .chain(adjusts)
         .chain(based)
+        .chain(memory_immediate)
 }
 
 /// The lowest register number this operand size can legally name.

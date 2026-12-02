@@ -3099,6 +3099,7 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
             .or_else(|| decode_control_z8000(code, pos, seg))
             .or_else(|| decode_misc_z8000(code, pos, addr, seg))
             .or_else(|| decode_based_z8000(code, pos, seg))
+            .or_else(|| decode_memory_immediate_z8000(code, pos, seg))
             .or_else(|| decode_multiple_z8000(code, pos, seg))
             .or_else(|| decode_adjust_z8000(code, pos))
             .or_else(|| decode_ldb_short_z8000(code, pos))
@@ -4036,6 +4037,43 @@ fn decode_based_z8000(code: &[u8], pos: usize, seg: bool) -> Option<(String, usi
     Some((text, 4))
 }
 
+/// Decode one Z8000 immediate-to-memory `LD`/`LDB`/`CP`/`CPB` at `pos`, or
+/// `None`. The memory operand's field is the first word's high nibble and the
+/// sub-op its low; any address follows, then the immediate.
+fn decode_memory_immediate_z8000(code: &[u8], pos: usize, seg: bool) -> Option<(String, usize)> {
+    use isa::z8000::{DA, IR, Size, X, mode_of};
+    let (top, second) = (code[pos], code[pos + 1]);
+    let (field, low) = (second >> 4, second & 0xF);
+    let m = isa::z8000::memory_immediate_decode(top, field, low)?;
+    let (memory, at) = match mode_of(top >> 6, u16::from(field)) {
+        IR => (z8000_ptr(u16::from(field), seg)?, 2),
+        DA => {
+            let (a, n) = z8000_addr(code, pos + 2, seg)?;
+            (a, 2 + n)
+        }
+        X => {
+            let (a, n) = z8000_addr(code, pos + 2, seg)?;
+            (format!("{a}(r{field})"), 2 + n)
+        }
+        _ => return None,
+    };
+    if pos + at + 2 > code.len() {
+        return None;
+    }
+    let imm = u16::from_be_bytes([code[pos + at], code[pos + at + 1]]);
+    let imm = if m.size == Size::Byte {
+        // A byte immediate fills both halves; halves that differ are data.
+        if imm >> 8 != imm & 0xFF {
+            return None;
+        }
+        format!("#0{:02X}H", imm & 0xFF)
+    } else {
+        format!("#0{imm:04X}H")
+    };
+    let mn = m.mnemonic.to_ascii_lowercase();
+    Some((format!("{mn} {memory},{imm}"), at + 2))
+}
+
 /// Decode one Z8000 `LDM` at `pos`, or `None`. The memory operand's field is
 /// the first word's high nibble and the direction its low; the second word
 /// names the first register and `count − 1`, and any address follows it.
@@ -4504,6 +4542,34 @@ mod tests {
                 !text[0].contains('('),
                 "{bytes:02X?} decoded as a based form: {text:?}"
             );
+        }
+    }
+
+    /// An immediate loaded into or compared with memory, from asl's
+    /// `cpu Z8002` and `cpu Z8001`: the address first, then the immediate.
+    #[test]
+    fn z8000_decodes_immediates_into_memory() {
+        for (bytes, want) in [
+            (&[0x0D, 0x15, 0x00, 0x05][..], "ld @r1,#00005H"),
+            (&[0x0C, 0x15, 0x05, 0x05], "ldb @r1,#005H"),
+            (&[0x4D, 0x05, 0x12, 0x34, 0x00, 0x05], "ld 01234H,#00005H"),
+            (
+                &[0x4C, 0x15, 0x12, 0x34, 0x05, 0x05],
+                "ldb 01234H(r1),#005H",
+            ),
+            (&[0x0D, 0x11, 0x00, 0x05], "cp @r1,#00005H"),
+            (&[0x4C, 0x01, 0x12, 0x34, 0x05, 0x05], "cpb 01234H,#005H"),
+        ] {
+            assert_eq!(z8000_text(bytes, false), [want], "{bytes:02X?}");
+        }
+        assert_eq!(
+            z8000_text(&[0x4D, 0x05, 0x83, 0x00, 0x12, 0x34, 0x00, 0x05], true),
+            ["ld <<3>>01234H,#00005H"]
+        );
+        // A byte immediate's halves must match, and there is no register form.
+        for bytes in [&[0x0C, 0x15, 0x01, 0x05][..], &[0x8D, 0x15]] {
+            let text = z8000_text(bytes, false);
+            assert!(!text[0].contains(",#"), "{bytes:02X?} decoded as {text:?}");
         }
     }
 
