@@ -11,8 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- *(z8000)* decode immediates loaded into and compared with memory
-- *(z8000)* decode base-address and base-indexed loads and stores
+- *(z8000)* the last Z8000 forms the spec was missing. `BASED` holds `LD`/`LDB`/`LDL` load and store and `LDA` through a base register, `Rs(#disp)` and `Rs(Rx)` (asm198x/asm198x#1131). `MEMORY_IMMEDIATE` holds `LD`/`LDB`/`CP`/`CPB` with a memory destination and an immediate source (asm198x/asm198x#1142). Every one of the 420 forms in chapter 6 of Zilog's manual now has an encoding, and a test checks that it stays that way.
 
 ## [0.1.22](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.21...isa198x-v0.1.22) - 2026-12-02
 
