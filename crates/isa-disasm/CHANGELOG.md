@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.22](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.21...isa198x-disasm-v0.1.22) - 2026-12-02
+
+### Added
+
+- *(z8000)* decode the dynamic shifts, LDM, DAB, LDAR and TESTL
+
 ## [0.1.21](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.20...isa198x-disasm-v0.1.21) - 2026-12-01
 
 ### Added
