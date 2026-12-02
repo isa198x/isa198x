@@ -31,6 +31,9 @@
 //!
 //! Every opcode is validated byte-for-byte against `asl` (`cpu Z8002`).
 //!
+//! Not yet covered: the base-address (`Rs(#disp)`) and base-indexed
+//! (`Rs(Rx)`) operands of `LD`, `LDB`, `LDL` and `LDA` (asm198x#1131).
+//!
 //! [`timing`] gives each form's clock cycles, nonsegmented and segmented,
 //! and [`status`] each instruction's effect on the flags, both from Zilog's
 //! own manual.
@@ -257,14 +260,16 @@ const CC: &[(&str, u8)] = &[
 ];
 
 // ---------------------------------------------------------------------------
-// Single-operand ALU (increment 4): CLR / COM / NEG / TEST / TSET / INC / DEC
+// Single-operand ALU (increment 4): CLR / COM / NEG / TEST / TSET / INC / DEC,
+// and TESTL
 // ---------------------------------------------------------------------------
 
 /// A single-general-operand instruction. Its first word is
 /// `MM base6 | field << 4 | low`: the operand register/pointer/index is the
 /// **high** nibble of the second byte, and the **low** nibble is either a fixed
 /// sub-opcode (`CLR`/`COM`/…) or `count − 1` (`INC`/`DEC`, count 1–16). The
-/// operand uses R / IR / DA / X addressing (no immediate).
+/// operand uses R / IR / DA / X addressing (no immediate). `TESTL`'s register
+/// operand is a long pair, so in R mode its field must be even.
 pub struct Mono {
     pub mnemonic: &'static str,
     pub base6: u8,
@@ -325,6 +330,14 @@ pub const MONO: &[Mono] = &[
         size: Size::Byte,
         count: false,
         summary: "Test byte",
+    },
+    Mono {
+        mnemonic: "TESTL",
+        base6: 0x1C,
+        subop: 8,
+        size: Size::Long,
+        count: false,
+        summary: "Test long",
     },
     Mono {
         mnemonic: "TSET",
@@ -646,6 +659,81 @@ pub fn rotate_decode(base6: u8, rtype: u8) -> Option<&'static Shift> {
     SHIFTS
         .iter()
         .find(|s| s.kind == Rotate && s.base6 == base6 && s.sel == rtype)
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic shifts: SDA / SDAB / SDAL, SDL / SDLB / SDLL
+// ---------------------------------------------------------------------------
+
+/// A shift whose count is a **register**, not a constant. The opcode word has
+/// the static shifts' shape — `base6` 0x33 (word/long) or 0x32 (byte), the
+/// operand register in the second byte's high nibble, a sub-opcode in the low
+/// nibble — and a second word `0000 ssss 0000 0000` names the word register
+/// holding the signed count. A positive count shifts left and a negative one
+/// right, so each mnemonic covers both directions.
+pub struct DynamicShift {
+    pub mnemonic: &'static str,
+    /// 0x32 (byte) or 0x33 (word / long).
+    pub base6: u8,
+    pub size: Size,
+    /// The low-nibble sub-opcode: arithmetic word/byte 0xB, long 0xF; logical
+    /// word/byte 3, long 7.
+    pub sel: u8,
+    pub summary: &'static str,
+}
+
+/// The dynamic shift instructions.
+pub const DYNAMIC_SHIFTS: &[DynamicShift] = &[
+    dsh("SDA", 0x33, Word, 0xB, "Shift dynamic arithmetic"),
+    dsh("SDAB", 0x32, Byte, 0xB, "Shift dynamic arithmetic byte"),
+    dsh("SDAL", 0x33, Long, 0xF, "Shift dynamic arithmetic long"),
+    dsh("SDL", 0x33, Word, 3, "Shift dynamic logical"),
+    dsh("SDLB", 0x32, Byte, 3, "Shift dynamic logical byte"),
+    dsh("SDLL", 0x33, Long, 7, "Shift dynamic logical long"),
+];
+
+const fn dsh(
+    mnemonic: &'static str,
+    base6: u8,
+    size: Size,
+    sel: u8,
+    summary: &'static str,
+) -> DynamicShift {
+    DynamicShift {
+        mnemonic,
+        base6,
+        size,
+        sel,
+        summary,
+    }
+}
+
+/// Find a dynamic shift by mnemonic (case-insensitive).
+#[must_use]
+pub fn dynamic_shift_lookup(mnemonic: &str) -> Option<&'static DynamicShift> {
+    DYNAMIC_SHIFTS
+        .iter()
+        .find(|s| s.mnemonic.eq_ignore_ascii_case(mnemonic))
+}
+
+/// Decode a dynamic shift for `(base6, subop)`, or `None`.
+#[must_use]
+pub fn dynamic_shift_decode(base6: u8, subop: u8) -> Option<&'static DynamicShift> {
+    DYNAMIC_SHIFTS
+        .iter()
+        .find(|s| s.base6 == base6 && s.sel == subop)
+}
+
+impl DynamicShift {
+    /// One representative encoding: the opcode word, and the count-register
+    /// word (`R1`).
+    #[must_use]
+    pub const fn exemplar(&self) -> (u16, u16) {
+        (
+            first_word(2, self.base6, lowest_register(self.size), self.sel as u16),
+            1 << 8,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1741,6 +1829,8 @@ pub enum MiscKind {
     /// `LDR`/`LDRB`/`LDRL Rd, addr` (and the `addr, Rs` store) — a PC-relative
     /// load, `reg` in the low nibble then a signed 16-bit `target − (PC + 4)`
     /// offset word. The load top byte is per size; the store form is `top | 2`.
+    /// `LDAR Rd, addr` (top `0x34`) loads the target's *address* in the same
+    /// shape, and has no store form: see [`Misc::has_store`].
     Ldr,
 }
 
@@ -1795,9 +1885,20 @@ pub const MISC: &[Misc] = &[
     misc("LDR", Ldr, Word, 0x31, "Load relative"),
     misc("LDRB", Ldr, Byte, 0x30, "Load relative byte"),
     misc("LDRL", Ldr, Long, 0x35, "Load relative long"),
+    misc("LDAR", Ldr, Address, 0x34, "Load address relative"),
 ];
 
 impl Misc {
+    /// Whether this entry also has a store form, at `top | 2`.
+    ///
+    /// Only the PC-relative loads of a value do. `LDAR` computes an address,
+    /// which there is nothing to store back to, and `top | 2` (`0x36`) is not
+    /// a relative instruction at all.
+    #[must_use]
+    pub const fn has_store(&self) -> bool {
+        matches!(self.kind, MiscKind::Ldr) && !matches!(self.size, Size::Address)
+    }
+
     /// One representative encoding: the opcode word, and the relative word that
     /// `LDR` carries after it.
     #[must_use]
@@ -1823,18 +1924,139 @@ pub fn misc_lookup(mnemonic: &str) -> Option<&'static Misc> {
 }
 
 /// Decode a miscellaneous instruction from its top byte, returning the entry and
-/// whether it is the store form (`LDR` only).
+/// whether it is the store form (see [`Misc::has_store`]).
 #[must_use]
 pub fn misc_decode(top: u8) -> Option<(&'static Misc, bool)> {
     MISC.iter().find_map(|m| {
         if m.top == top {
             Some((m, false))
-        } else if matches!(m.kind, MiscKind::Ldr) && m.top | 2 == top {
+        } else if m.has_store() && m.top | 2 == top {
             Some((m, true))
         } else {
             None
         }
     })
+}
+
+// ---------------------------------------------------------------------------
+// Load multiple: LDM
+// ---------------------------------------------------------------------------
+
+/// `LDM` — load (or store) a run of consecutive word registers from (or to)
+/// memory. The first word is `MM base6 | field << 4 | subop`, the memory
+/// operand's pointer or index in the high nibble and the direction in the low
+/// (load 1, store 9). A second word `0000 rrrr 0000 nnnn` follows: the first
+/// register, and `count − 1` (count 1–16, wrapping from `R15` to `R0`). A
+/// direct or indexed address comes after that word.
+pub struct Multiple {
+    pub mnemonic: &'static str,
+    pub base6: u8,
+    /// The low-nibble direction: 1 for the load, 9 for the store.
+    pub subop: u8,
+    /// Memory → registers (`false`) or registers → memory (`true`).
+    pub store: bool,
+    /// The memory operand's allowed modes: IR / DA / X.
+    pub modes: u8,
+    pub summary: &'static str,
+}
+
+/// The load-multiple instructions: one mnemonic, a load and a store entry.
+pub const MULTIPLE: &[Multiple] = &[
+    Multiple {
+        mnemonic: "LDM",
+        base6: 0x1C,
+        subop: 1,
+        store: false,
+        modes: IR | DA | X,
+        summary: "Load multiple",
+    },
+    Multiple {
+        mnemonic: "LDM",
+        base6: 0x1C,
+        subop: 9,
+        store: true,
+        modes: IR | DA | X,
+        summary: "Load multiple (store to memory)",
+    },
+];
+
+/// Find a load-multiple entry by mnemonic (case-insensitive) and direction.
+#[must_use]
+pub fn multiple_lookup(mnemonic: &str, store: bool) -> Option<&'static Multiple> {
+    MULTIPLE
+        .iter()
+        .find(|m| m.store == store && m.mnemonic.eq_ignore_ascii_case(mnemonic))
+}
+
+/// Decode a load-multiple entry from the opcode's top byte and its second
+/// byte's nibbles, or `None` — including for a mode the entry does not allow.
+#[must_use]
+pub fn multiple_decode(top: u8, field: u8, low: u8) -> Option<&'static Multiple> {
+    let mode = mode_of(top >> 6, u16::from(field));
+    MULTIPLE
+        .iter()
+        .find(|m| m.base6 == top & 0x3F && m.subop == low && m.modes & mode != 0)
+}
+
+impl Multiple {
+    /// One representative encoding in `mode`: the opcode word, and the
+    /// register word (`R1`, three registers). `None` for a mode this entry
+    /// does not allow.
+    #[must_use]
+    pub fn exemplar(&self, mode: &str) -> Option<(u16, u16)> {
+        let mode = mode.strip_suffix(", store").unwrap_or(mode);
+        let (mm, field) = mm_of(mode)?;
+        (self.modes & mode_of(mm as u8, field) != 0).then(|| {
+            (
+                first_word(mm, self.base6, field, u16::from(self.subop)),
+                (1 << 8) | 2,
+            )
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Decimal adjust: DAB
+// ---------------------------------------------------------------------------
+
+/// A register-only adjust: the top byte is fixed, the byte register is the
+/// second byte's high nibble, and the low nibble is zero.
+pub struct Adjust {
+    pub mnemonic: &'static str,
+    pub top: u8,
+    pub size: Size,
+    pub summary: &'static str,
+}
+
+/// The decimal-adjust instruction.
+pub const ADJUSTS: &[Adjust] = &[Adjust {
+    mnemonic: "DAB",
+    top: 0xB0,
+    size: Size::Byte,
+    summary: "Decimal adjust",
+}];
+
+/// Find a decimal-adjust instruction by mnemonic (case-insensitive).
+#[must_use]
+pub fn adjust_lookup(mnemonic: &str) -> Option<&'static Adjust> {
+    ADJUSTS
+        .iter()
+        .find(|a| a.mnemonic.eq_ignore_ascii_case(mnemonic))
+}
+
+/// Decode a decimal adjust from its first word's top byte and low nibble, or
+/// `None`.
+#[must_use]
+pub fn adjust_decode(top: u8, low: u8) -> Option<&'static Adjust> {
+    ADJUSTS.iter().find(|a| a.top == top && low == 0)
+}
+
+impl Adjust {
+    /// One representative encoding.
+    #[must_use]
+    pub const fn exemplar(&self) -> u16 {
+        ((self.top as u16) << 8) | (lowest_register(self.size) << 4)
+    }
 }
 
 /// Operand size, which fixes register naming and immediate width.
@@ -2356,17 +2578,17 @@ fn modes_of(modes: u8, store: bool) -> impl Iterator<Item = &'static str> {
 
 /// Every encoding row this spec declares.
 ///
-/// The Z8000 is authored as **thirteen tables with thirteen row types**, one
+/// The Z8000 is authored as **sixteen tables with sixteen row types**, one
 /// per instruction family, because the families encode nothing like each
 /// other: a dyadic operation carries an addressing-mode field, a block move
 /// carries a shape and a control nibble, a control instruction may be a whole
 /// fixed word. There is no single table to iterate, so the rows chain them.
 ///
-/// Two of the thirteen carry an explicit **addressing-mode bitmask** — the
-/// dyadic family and `Jump`-kind control transfers — and those enumerate one
-/// row per allowed mode, because that is the axis the spec itself distinguishes
-/// on. The other eleven have no such axis: one entry is one encoding, and the
-/// family or kind names it.
+/// Three of the sixteen carry an explicit **addressing-mode bitmask** — the
+/// dyadic family, `Jump`-kind control transfers and `LDM` — and those
+/// enumerate one row per allowed mode, because that is the axis the spec
+/// itself distinguishes on. The other thirteen have no such axis: one entry is
+/// one encoding, and the family or kind names it.
 ///
 /// `undocumented` is `false` throughout — this spec declares none.
 pub fn rows() -> impl Iterator<Item = crate::Row> {
@@ -2376,7 +2598,7 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
         undocumented: false,
     };
 
-    // The two families with a mode axis.
+    // The three families with a mode axis.
     let dyadic = INSTRUCTIONS
         .iter()
         .flat_map(move |i| modes_of(i.modes, i.store).map(move |m| row(i.mnemonic, m)));
@@ -2391,8 +2613,11 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
         };
         labels.into_iter().map(move |m| row(c.mnemonic, m))
     });
+    let multiple = MULTIPLE
+        .iter()
+        .flat_map(move |i| modes_of(i.modes, i.store).map(move |m| row(i.mnemonic, m)));
 
-    // The eleven without one: an entry is an encoding, named by its family.
+    // The thirteen without one: an entry is an encoding, named by its family.
     let mono = MONO.iter().map(move |i| row(i.mnemonic, "monadic"));
     let stack = STACK.iter().map(move |i| row(i.mnemonic, "stack"));
     let shifts = SHIFTS.iter().map(move |i| row(i.mnemonic, i.kind.name()));
@@ -2406,9 +2631,16 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
     let block_io = BLOCK_IO.iter().map(move |i| row(i.mnemonic, "block port"));
     let controls = CONTROLS.iter().map(move |i| row(i.mnemonic, i.kind.name()));
     let misc = MISC.iter().map(move |i| row(i.mnemonic, i.kind.name()));
+    let dynamic_shifts = DYNAMIC_SHIFTS
+        .iter()
+        .map(move |i| row(i.mnemonic, "dynamic shift"));
+    let adjusts = ADJUSTS
+        .iter()
+        .map(move |i| row(i.mnemonic, "decimal adjust"));
 
     dyadic
         .chain(control_transfer)
+        .chain(multiple)
         .chain(mono)
         .chain(stack)
         .chain(shifts)
@@ -2420,6 +2652,8 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
         .chain(block_io)
         .chain(controls)
         .chain(misc)
+        .chain(dynamic_shifts)
+        .chain(adjusts)
 }
 
 /// The lowest register number this operand size can legally name.

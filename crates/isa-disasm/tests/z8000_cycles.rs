@@ -546,8 +546,9 @@ enum Why {
     /// The cost depends on data, and MAME's figure is one of the cases.
     WithinRange,
     /// MAME charges only the constant term of a `base + each·n` formula:
-    /// a static shift's 13, or 11 for every block instruction, the constant
-    /// of the block repeats' formulas.
+    /// a static shift's 13, a dynamic shift's 15, `LDM`'s 11, 14 or 15, or
+    /// 11 for every block instruction, the constant of the block repeats'
+    /// formulas. Its handlers loop over the count without charging for it.
     ConstantTerm,
     /// MAME charges a rotate by two bits the same as by one.
     RotateByOne,
@@ -586,8 +587,31 @@ fn why(word: u32, handler: &str, ours: (u32, Option<u32>), theirs: u32) -> Optio
         _ if upper.ends_with('R') || upper.ends_with("RB") => upper.clone(),
         _ => format!("{upper}R"),
     };
+    // The operands as the disassembly states them: `LDM`'s and the dynamic
+    // shifts' constant terms are priced on exactly these.
+    let stated: Vec<Shape> = text
+        .split_once(' ')
+        .map_or(vec![], |(_, o)| o.split(',').collect())
+        .into_iter()
+        .filter_map(|o: &str| {
+            if o.starts_with('@') {
+                Some(Shape::Indirect)
+            } else if o.starts_with('#') {
+                Some(Shape::Immediate)
+            } else if o.contains('(') {
+                Some(Shape::Indexed)
+            } else if o.starts_with(|c: char| c.is_ascii_digit()) {
+                Some(Shape::Direct)
+            } else if o.starts_with('r') {
+                Some(Shape::Register)
+            } else {
+                None
+            }
+        })
+        .collect();
     if shapes
         .iter()
+        .chain([stated.as_slice()].iter())
         .any(|s| base_of(&upper, s) == Some(theirs) || base_of(&repeating, s) == Some(theirs))
     {
         return Some(Why::ConstantTerm);
@@ -677,15 +701,15 @@ fn mame_agrees_word_by_word() {
 
 /// Words each mechanism explains. Observed, so the reader can check them:
 /// within range, multiply, divide, `JP cc`, `RET cc`, `HALT`, `MREQ` and the
-/// repeating I/O and translate instructions; constant term, the static
-/// shifts and every block instruction; rotate by one, the rotates; byte form
+/// repeating I/O and translate instructions; constant term, the static and
+/// dynamic shifts, `LDM` and every block instruction; rotate by one, the rotates; byte form
 /// split, `INB`/`SINB` from a port, the indexed `LDB` store and the byte
 /// `RLC`/`RRC` (Leventhal agrees with Zilog on all three); other mode, `OUT
 /// @Rd` priced as the port form, and the `LDL` store with its direct and
 /// indexed figures swapped (Leventhal agrees with Zilog on both).
 const EXPLAINED: &[(Why, u32)] = &[
     (Why::WithinRange, 1631),
-    (Why::ConstantTerm, 380),
+    (Why::ConstantTerm, 522),
     (Why::RotateByOne, 96),
     (Why::ByteFormSplit, 336),
     (Why::OtherMode, 608),

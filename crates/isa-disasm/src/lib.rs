@@ -3097,7 +3097,9 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
             .or_else(|| decode_block_z8000(code, pos, seg))
             .or_else(|| decode_io_z8000(code, pos, seg))
             .or_else(|| decode_control_z8000(code, pos, seg))
-            .or_else(|| decode_misc_z8000(code, pos, addr))
+            .or_else(|| decode_misc_z8000(code, pos, addr, seg))
+            .or_else(|| decode_multiple_z8000(code, pos, seg))
+            .or_else(|| decode_adjust_z8000(code, pos))
             .or_else(|| decode_ldb_short_z8000(code, pos))
             .or_else(|| decode_z8000(code, pos, seg))
         {
@@ -3380,6 +3382,9 @@ fn decode_mono_z8000(code: &[u8], pos: usize, seg: bool) -> Option<(String, usiz
     let m = isa::z8000::mono_decode(top, low)?;
     let mn = m.mnemonic.to_ascii_lowercase();
     let mode = mode_of(top >> 6, field);
+    if m.size == isa::z8000::Size::Long && mode == R && field % 2 == 1 {
+        return None; // a long operand is an even register pair
+    }
 
     let (operand, len) = match mode {
         R => (z8000_reg(field, m.size), 2),
@@ -3465,6 +3470,25 @@ fn decode_shift_z8000(code: &[u8], pos: usize) -> Option<(String, usize)> {
     }
     let base6 = top & 0x3F;
     let (reg, low) = (u16::from(second >> 4), second & 0xF);
+
+    if let Some(sh) = isa::z8000::dynamic_shift_decode(base6, low) {
+        // The count register sits alone in the second word's third nibble.
+        if pos + 4 > code.len() || code[pos + 2] & 0xF0 != 0 || code[pos + 3] != 0 {
+            return None;
+        }
+        if sh.size == Size::Long && reg % 2 == 1 {
+            return None; // a long shift takes an even register pair
+        }
+        return Some((
+            format!(
+                "{} {},r{}",
+                sh.mnemonic.to_ascii_lowercase(),
+                z8000_reg(reg, sh.size),
+                code[pos + 2] & 0xF
+            ),
+            4,
+        ));
+    }
 
     if low & 1 == 1 {
         // Shift: a count word follows, its sign selecting left (≥ 0) / right (< 0).
@@ -3901,9 +3925,10 @@ fn decode_ldb_short_z8000(code: &[u8], pos: usize) -> Option<(String, usize)> {
 }
 
 /// Decode one Z8000 miscellaneous instruction (`TCC`/`TCCB`, `LDK`, `RLDB`/
-/// `RRDB`, `LDR`/`LDRB`/`LDRL`) at `pos`, `addr` its load address (for the
-/// PC-relative `LDR` target), or `None`.
-fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16) -> Option<(String, usize)> {
+/// `RRDB`, `LDR`/`LDRB`/`LDRL`, `LDAR`) at `pos`, `addr` its load address (for
+/// the PC-relative target), or `None`. `seg` widens `LDAR`'s destination to
+/// the segmented model's long pair.
+fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16, seg: bool) -> Option<(String, usize)> {
     use isa::z8000::{MiscKind, Size};
     let (m, store) = isa::z8000::misc_decode(code[pos])?;
     let second = code[pos + 1];
@@ -3938,7 +3963,19 @@ fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16) -> Option<(String, usiz
             if hi != 0 || pos + 4 > code.len() {
                 return None;
             }
-            let reg = z8000_reg(low, m.size);
+            // A segmented address is a long pair, so `LDAR` loads one there.
+            let size = if seg && m.size == Size::Address {
+                if low % 2 == 1 {
+                    return None;
+                }
+                Size::Long
+            } else {
+                m.size
+            };
+            if size == Size::Long && low % 2 == 1 {
+                return None;
+            }
+            let reg = z8000_reg(low, size);
             let off = i16::from_be_bytes([code[pos + 2], code[pos + 3]]);
             let target = addr.wrapping_add(4).wrapping_add(off as u16);
             let text = if store {
@@ -3949,6 +3986,53 @@ fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16) -> Option<(String, usiz
             Some((text, 4))
         }
     }
+}
+
+/// Decode one Z8000 `LDM` at `pos`, or `None`. The memory operand's field is
+/// the first word's high nibble and the direction its low; the second word
+/// names the first register and `count − 1`, and any address follows it.
+fn decode_multiple_z8000(code: &[u8], pos: usize, seg: bool) -> Option<(String, usize)> {
+    use isa::z8000::{DA, IR, X, mode_of};
+    let (top, second) = (code[pos], code[pos + 1]);
+    let (field, low) = (second >> 4, second & 0xF);
+    let m = isa::z8000::multiple_decode(top, field, low)?;
+    if pos + 4 > code.len() || code[pos + 2] & 0xF0 != 0 || code[pos + 3] & 0xF0 != 0 {
+        return None;
+    }
+    let (first, count) = (code[pos + 2], u16::from(code[pos + 3]) + 1);
+    let (memory, len) = match mode_of(top >> 6, u16::from(field)) {
+        IR => (z8000_ptr(u16::from(field), seg)?, 4),
+        DA => {
+            let (a, n) = z8000_addr(code, pos + 4, seg)?;
+            (a, 4 + n)
+        }
+        X => {
+            let (a, n) = z8000_addr(code, pos + 4, seg)?;
+            (format!("{a}(r{field})"), 4 + n)
+        }
+        _ => return None,
+    };
+    let mn = m.mnemonic.to_ascii_lowercase();
+    let text = if m.store {
+        format!("{mn} {memory},r{first},#{count}")
+    } else {
+        format!("{mn} r{first},{memory},#{count}")
+    };
+    Some((text, len))
+}
+
+/// Decode one Z8000 decimal adjust (`DAB`) at `pos`, or `None`.
+fn decode_adjust_z8000(code: &[u8], pos: usize) -> Option<(String, usize)> {
+    let (top, second) = (code[pos], code[pos + 1]);
+    let a = isa::z8000::adjust_decode(top, second & 0xF)?;
+    Some((
+        format!(
+            "{} {}",
+            a.mnemonic.to_ascii_lowercase(),
+            z8000_reg(u16::from(second >> 4), a.size)
+        ),
+        2,
+    ))
 }
 
 /// Decode one Z8000 dyadic instruction at byte offset `pos`. Returns the
@@ -4271,6 +4355,90 @@ mod tests {
         assert_eq!(text(&[0x33, 0x01, 0x00, 0x05]), ["ldr 01009H,r1"]);
         let base = text(&[0x31, 0x21, 0x00, 0x05]);
         assert!(base.iter().all(|t| !t.starts_with("ldr")), "{base:?}");
+    }
+
+    fn z8000_text(code: &[u8], seg: bool) -> Vec<String> {
+        let lines = if seg {
+            disassemble_z8001(code, 0x1000)
+        } else {
+            disassemble_z8000(code, 0x1000)
+        };
+        lines.into_iter().map(|l| l.text).collect()
+    }
+
+    /// The bytes are asl's (`cpu Z8002`) for the text beside them, and the text
+    /// reassembles to those bytes.
+    #[test]
+    fn z8000_decodes_the_instructions_asl_assembles() {
+        for (bytes, want) in [
+            (&[0xB3, 0x1B, 0x02, 0x00][..], "sda r1,r2"),
+            (&[0xB2, 0x9B, 0x02, 0x00], "sdab rl1,r2"),
+            (&[0xB3, 0x2F, 0x03, 0x00], "sdal rr2,r3"),
+            (&[0xB3, 0x13, 0x02, 0x00], "sdl r1,r2"),
+            (&[0xB2, 0x93, 0x02, 0x00], "sdlb rl1,r2"),
+            (&[0xB3, 0x27, 0x03, 0x00], "sdll rr2,r3"),
+            (&[0x1C, 0x21, 0x01, 0x02], "ldm r1,@r2,#3"),
+            (&[0x1C, 0x29, 0x01, 0x02], "ldm @r2,r1,#3"),
+            (&[0x5C, 0x01, 0x01, 0x02, 0x12, 0x34], "ldm r1,01234H,#3"),
+            (
+                &[0x5C, 0x29, 0x01, 0x02, 0x12, 0x34],
+                "ldm 01234H(r2),r1,#3",
+            ),
+            (&[0xB0, 0x90], "dab rl1"),
+            (&[0x34, 0x01, 0xFF, 0xFC], "ldar r1,01000H"),
+            (&[0x9C, 0x28], "testl rr2"),
+            (&[0x1C, 0x28], "testl @r2"),
+            (&[0x5C, 0x28, 0x12, 0x34], "testl 01234H(r2)"),
+        ] {
+            assert_eq!(z8000_text(bytes, false), [want], "{bytes:02X?}");
+        }
+    }
+
+    /// The segmented forms, from asl's `cpu Z8001`: an address is a long pair,
+    /// so `LDAR` loads one and `LDM`'s pointer is one.
+    #[test]
+    fn z8001_widens_the_address_operands() {
+        assert_eq!(
+            z8000_text(&[0x34, 0x02, 0xFF, 0xFC], true),
+            ["ldar rr2,01000H"]
+        );
+        assert_eq!(
+            z8000_text(&[0x1C, 0x21, 0x01, 0x02], true),
+            ["ldm r1,@rr2,#3"]
+        );
+        assert_eq!(
+            z8000_text(&[0x5C, 0x01, 0x01, 0x02, 0x81, 0x00, 0x12, 0x34], true),
+            ["ldm r1,<<1>>01234H,#3"]
+        );
+        // An odd register cannot be a pair.
+        assert!(z8000_text(&[0x34, 0x03, 0xFF, 0xFC], true)[0].starts_with("word"));
+    }
+
+    /// Encodings next to the new ones that are not instructions, each for the
+    /// reason given, must stay data.
+    #[test]
+    fn z8000_rejects_what_asl_cannot_write() {
+        for bytes in [
+            // `LDAR` has no store form: `0x36` is not a relative instruction.
+            &[0x36, 0x01, 0xFF, 0xFC][..],
+            // A long operand is an even register pair.
+            &[0x9C, 0x18],
+            &[0xB3, 0x1F, 0x03, 0x00],
+            // A dynamic shift's count word holds only the register.
+            &[0xB3, 0x1B, 0x02, 0x01],
+            &[0xB3, 0x1B, 0x12, 0x00],
+            // `LDM` has no register mode, and its register word only two fields.
+            &[0x9C, 0x21, 0x01, 0x02],
+            &[0x1C, 0x21, 0x11, 0x02],
+            // `DAB`'s low nibble is zero.
+            &[0xB0, 0x91],
+        ] {
+            let text = z8000_text(bytes, false);
+            assert!(
+                text[0].starts_with("word"),
+                "{bytes:02X?} decoded as {text:?}"
+            );
+        }
     }
 
     fn one(bytes: &[u8]) -> String {
