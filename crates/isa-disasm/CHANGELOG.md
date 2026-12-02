@@ -11,8 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- *(z8000)* decode immediates loaded into and compared with memory
-- *(z8000)* decode base-address and base-indexed loads and stores
+- *(z8000)* decode base-address and base-indexed loads and stores (`ld r1,r2(#4)`, `ld r1,r2(r3)`), and immediates loaded into or compared with memory (`ld @r1,#5`, `cp 1234h(r1),#5`). These came out as `word` data before. Every form asl accepts reassembles byte for byte, on both the Z8002 and the segmented Z8001. A new test disassembles the whole first-word space and requires every one of the manual's 420 forms to appear.
 
 ## [0.1.22](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.21...isa198x-disasm-v0.1.22) - 2026-12-02
 
