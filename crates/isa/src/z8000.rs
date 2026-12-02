@@ -31,8 +31,6 @@
 //!
 //! Every opcode is validated byte-for-byte against `asl` (`cpu Z8002`).
 //!
-//! Not yet covered: the base-address (`Rs(#disp)`) and base-indexed
-//! (`Rs(Rx)`) operands of `LD`, `LDB`, `LDL` and `LDA` (asm198x#1131).
 //!
 //! [`timing`] gives each form's clock cycles, nonsegmented and segmented,
 //! and [`status`] each instruction's effect on the flags, both from Zilog's
@@ -1939,6 +1937,133 @@ pub fn misc_decode(top: u8) -> Option<(&'static Misc, bool)> {
 }
 
 // ---------------------------------------------------------------------------
+// Based loads: LD / LDB / LDL / LDA with Rs(#disp) and Rs(Rx)
+// ---------------------------------------------------------------------------
+
+/// A load or store through a base register. The first word is `top | base << 4
+/// | reg`: the base register in the high nibble (never `R0`; a pair on the
+/// Z8001) and the loaded or stored register in the low. A second word follows:
+/// a 16-bit displacement for the **base-address** form `Rs(#disp)`, or `0000
+/// xxxx 0000 0000` naming a word index register for the **base-indexed** form
+/// `Rs(Rx)`, whose top byte is [`BASE_INDEXED`] above the base-address one.
+///
+/// The base-address top bytes are the relative loads' (`LDR` and its kin): a
+/// zero high nibble there is the relative form, and any other names the base.
+pub struct Based {
+    pub mnemonic: &'static str,
+    /// The base-address form's top byte.
+    pub top: u8,
+    pub size: Size,
+    /// Register → memory (`true`) or memory → register.
+    pub store: bool,
+    pub summary: &'static str,
+}
+
+/// What the base-indexed form adds to a [`Based`] entry's top byte.
+pub const BASE_INDEXED: u8 = 0x40;
+
+/// The based loads and stores.
+pub const BASED: &[Based] = &[
+    based("LDB", 0x30, Byte, false, "Load byte, based"),
+    based("LD", 0x31, Word, false, "Load, based"),
+    based(
+        "LDB",
+        0x32,
+        Byte,
+        true,
+        "Load byte, based (store to memory)",
+    ),
+    based("LD", 0x33, Word, true, "Load, based (store to memory)"),
+    based("LDA", 0x34, Address, false, "Load address, based"),
+    based("LDL", 0x35, Long, false, "Load long, based"),
+    based(
+        "LDL",
+        0x37,
+        Long,
+        true,
+        "Load long, based (store to memory)",
+    ),
+];
+
+const fn based(
+    mnemonic: &'static str,
+    top: u8,
+    size: Size,
+    store: bool,
+    summary: &'static str,
+) -> Based {
+    Based {
+        mnemonic,
+        top,
+        size,
+        store,
+        summary,
+    }
+}
+
+/// Find a based entry by mnemonic (case-insensitive) and direction.
+#[must_use]
+pub fn based_lookup(mnemonic: &str, store: bool) -> Option<&'static Based> {
+    BASED
+        .iter()
+        .find(|b| b.store == store && b.mnemonic.eq_ignore_ascii_case(mnemonic))
+}
+
+/// Decode a based entry from its top byte, returning it and whether the form
+/// is base-indexed, or `None`. The caller checks the base register is not
+/// `R0`, which is what tells a based load from a relative one.
+#[must_use]
+pub fn based_decode(top: u8) -> Option<(&'static Based, bool)> {
+    let indexed = top & 0xC0 == BASE_INDEXED;
+    if top & 0xC0 != 0 && !indexed {
+        return None;
+    }
+    BASED
+        .iter()
+        .find(|b| b.top == top & !BASE_INDEXED)
+        .map(|b| (b, indexed))
+}
+
+/// The two based modes, as row labels.
+const BASED_MODES: [&str; 2] = ["base address", "base indexed"];
+
+/// The same modes for a store.
+const BASED_STORE_MODES: [&str; 2] = ["base address, store", "base indexed, store"];
+
+impl Based {
+    /// This entry's two row labels.
+    #[must_use]
+    pub fn modes(&self) -> [&'static str; 2] {
+        if self.store {
+            BASED_STORE_MODES
+        } else {
+            BASED_MODES
+        }
+    }
+
+    /// One representative encoding in `mode`: the opcode word, base `R2` (a
+    /// pair, so even, on the Z8001), and the second word (displacement 4, or
+    /// index `R1`). `None` for a mode that is not based.
+    #[must_use]
+    pub fn exemplar(&self, mode: &str, seg: bool) -> Option<(u16, u16)> {
+        let mode = mode.strip_suffix(", store").unwrap_or(mode);
+        let (group, second) = match mode {
+            "base address" => (0, 4),
+            "base indexed" => (BASE_INDEXED, 1 << 8),
+            _ => return None,
+        };
+        // Segmented `LDA` loads a 32-bit address, so into a pair.
+        let size = if seg && matches!(self.size, Size::Address) {
+            Size::Long
+        } else {
+            self.size
+        };
+        let top = u16::from(self.top | group);
+        Some(((top << 8) | (2 << 4) | lowest_register(size), second))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Load multiple: LDM
 // ---------------------------------------------------------------------------
 
@@ -2586,16 +2711,17 @@ fn modes_of(modes: u8, store: bool) -> impl Iterator<Item = &'static str> {
 
 /// Every encoding row this spec declares.
 ///
-/// The Z8000 is authored as **sixteen tables with sixteen row types**, one
+/// The Z8000 is authored as **seventeen tables with seventeen row types**, one
 /// per instruction family, because the families encode nothing like each
 /// other: a dyadic operation carries an addressing-mode field, a block move
 /// carries a shape and a control nibble, a control instruction may be a whole
 /// fixed word. There is no single table to iterate, so the rows chain them.
 ///
-/// Three of the sixteen carry an explicit **addressing-mode bitmask** — the
+/// Three of the seventeen carry an explicit **addressing-mode bitmask** — the
 /// dyadic family, `Jump`-kind control transfers and `LDM` — and those
 /// enumerate one row per allowed mode, because that is the axis the spec
-/// itself distinguishes on. The other thirteen have no such axis: one entry is
+/// itself distinguishes on. The based loads always have both of their two
+/// modes, one row each. The other thirteen have no mode axis: one entry is
 /// one encoding, and the family or kind names it.
 ///
 /// `undocumented` is `false` throughout — this spec declares none.
@@ -2642,6 +2768,9 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
     let dynamic_shifts = DYNAMIC_SHIFTS
         .iter()
         .map(move |i| row(i.mnemonic, "dynamic shift"));
+    let based = BASED
+        .iter()
+        .flat_map(move |i| i.modes().into_iter().map(move |m| row(i.mnemonic, m)));
     let adjusts = ADJUSTS
         .iter()
         .map(move |i| row(i.mnemonic, "decimal adjust"));
@@ -2662,6 +2791,7 @@ pub fn rows() -> impl Iterator<Item = crate::Row> {
         .chain(misc)
         .chain(dynamic_shifts)
         .chain(adjusts)
+        .chain(based)
 }
 
 /// The lowest register number this operand size can legally name.
