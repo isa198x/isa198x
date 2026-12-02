@@ -743,3 +743,97 @@ fn prices_what_the_operands_say() {
     // Data is not priced.
     assert_eq!(cycles(&[0x8D, 0x05], false), None);
 }
+
+/// One instruction's bytes for each pairing of a second word and what follows
+/// it, in both models: enough variety that some pairing suits every family's
+/// fixed layout (counts, register words, block controls, segmented addresses,
+/// replicated byte immediates).
+fn decodes_somehow(word: u32) -> bool {
+    const SECOND: [u16; 13] = [
+        0x0000, 0x0001, 0xFFFF, 0x00FF, 0x0102, 0x0200, 0x0505, 0x8000, 0x0218, 0x0018, 0x0008,
+        0x021E, 0x1234,
+    ];
+    const REST: [[u8; 6]; 3] = [
+        [0x80, 0x00, 0x12, 0x34, 0x05, 0x05],
+        [0x05, 0x05, 0x05, 0x05, 0x05, 0x05],
+        [0; 6],
+    ];
+    [false, true].into_iter().any(|seg| {
+        SECOND.iter().any(|second| {
+            REST.iter().any(|rest| {
+                let mut code = vec![(word >> 8) as u8, word as u8];
+                code.extend(second.to_be_bytes());
+                code.extend(rest);
+                let lines = if seg {
+                    isa198x_disasm::disassemble_z8001(&code, 0x1000)
+                } else {
+                    isa198x_disasm::disassemble_z8000(&code, 0x1000)
+                };
+                !lines[0].text.starts_with("word")
+            })
+        })
+    })
+}
+
+/// Every instruction MAME's table knows, we decode — checked against a source
+/// independent of ours. `z8000_reach` holds the spec to our own transcription
+/// of the manual's forms; this holds it to MAME's opcode table, so a form both
+/// the transcription and the tables left out would still be caught.
+///
+/// MAME also accepts operand values we refuse, such as an odd register for a
+/// pair or a byte bit number above 7, so the check is per handler: at least
+/// one of its words must decode. A handler none of whose words decode is
+/// accepted only where Zilog's own opcode map marks every one of its words
+/// extended (an EPU template) or reserved. That is where MAME's `ext0e`,
+/// `rsvd36` and the like sit, and where its `ldb` at `4E` sits too, against
+/// the map's EXTEND INST.
+#[test]
+fn mame_knows_no_instruction_we_do_not() {
+    // A handler can span several rows of the table, one per run of field
+    // values; it is one instruction form however many rows it takes.
+    let mut by_handler: std::collections::BTreeMap<&str, Vec<u32>> = Default::default();
+    for &(first, last, step, _, handler) in MAME {
+        by_handler
+            .entry(handler)
+            .or_default()
+            .extend((u32::from(first)..=u32::from(last)).step_by(usize::from(step)));
+    }
+    let mut exempt = 0;
+    let mut missing = Vec::new();
+    for (handler, words) in &by_handler {
+        if words.iter().any(|&w| decodes_somehow(w)) {
+            continue;
+        }
+        if words
+            .iter()
+            .all(|&w| isa::z8000::extended_or_reserved(w as u16))
+        {
+            exempt += 1;
+        } else {
+            missing.push(format!("{handler} (e.g. {:04X})", words[0]));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "MAME decodes these and we do not:\n  {}",
+        missing.join("\n  ")
+    );
+    // Observed: the four EPU templates MAME names `ext`, its `ldb` at `4E`,
+    // eight `rsvd` handlers, and `bpt` in the reserved `36` slot.
+    assert_eq!(exempt, 14, "handlers exempt as extended or reserved");
+}
+
+/// The other direction: nothing the opcode map marks extended or reserved
+/// decodes as an instruction.
+#[test]
+fn nothing_extended_or_reserved_decodes() {
+    let decoded: Vec<String> = (0..=0xFFFFu32)
+        .filter(|&w| isa::z8000::extended_or_reserved(w as u16) && decodes_somehow(w))
+        .map(|w| format!("{w:04X}"))
+        .collect();
+    assert!(
+        decoded.is_empty(),
+        "extended or reserved words decode: {}",
+        decoded.join(" ")
+    );
+}
