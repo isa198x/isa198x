@@ -441,7 +441,7 @@ mod row_tests {
         }
     }
 
-    /// The Z8000 is sixteen tables, and every one of them contributes.
+    /// The Z8000 is seventeen tables, and every one of them contributes.
     ///
     /// A chain that silently dropped a family would look exactly like a spec
     /// that never had it — which is the failure #225 is a case of, one layer
@@ -470,6 +470,14 @@ mod row_tests {
         ] {
             assert!(has(mnemonic), "the {family} family reaches no row");
         }
+        // The based loads share their mnemonics with the dyadic family, so
+        // their rows are found by mode instead.
+        for mode in ["base address", "base indexed, store"] {
+            assert!(
+                rows.iter().any(|r| r.mode == mode),
+                "the based family reaches no `{mode}` row"
+            );
+        }
         let entries = crate::z8000::INSTRUCTIONS.len()
             + crate::z8000::CONTROL.len()
             + crate::z8000::MONO.len()
@@ -485,7 +493,8 @@ mod row_tests {
             + crate::z8000::MISC.len()
             + crate::z8000::MULTIPLE.len()
             + crate::z8000::DYNAMIC_SHIFTS.len()
-            + crate::z8000::ADJUSTS.len();
+            + crate::z8000::ADJUSTS.len()
+            + crate::z8000::BASED.len();
         assert!(
             rows.len() >= entries,
             "the mode-bearing families expand, so rows ({}) cannot be fewer \

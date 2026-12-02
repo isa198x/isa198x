@@ -3098,6 +3098,7 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
             .or_else(|| decode_io_z8000(code, pos, seg))
             .or_else(|| decode_control_z8000(code, pos, seg))
             .or_else(|| decode_misc_z8000(code, pos, addr, seg))
+            .or_else(|| decode_based_z8000(code, pos, seg))
             .or_else(|| decode_multiple_z8000(code, pos, seg))
             .or_else(|| decode_adjust_z8000(code, pos))
             .or_else(|| decode_ldb_short_z8000(code, pos))
@@ -3988,6 +3989,53 @@ fn decode_misc_z8000(code: &[u8], pos: usize, addr: u16, seg: bool) -> Option<(S
     }
 }
 
+/// Decode one Z8000 based load or store (`LD`/`LDB`/`LDL`/`LDA` through
+/// `Rs(#disp)` or `Rs(Rx)`) at `pos`, or `None`. A zero base nibble is the
+/// relative form, which [`decode_misc_z8000`] reads.
+fn decode_based_z8000(code: &[u8], pos: usize, seg: bool) -> Option<(String, usize)> {
+    use isa::z8000::Size;
+    let (b, indexed) = isa::z8000::based_decode(code[pos])?;
+    let second = code[pos + 1];
+    let (base, reg) = (u16::from(second >> 4), u16::from(second & 0xF));
+    if base == 0 || pos + 4 > code.len() {
+        return None;
+    }
+    // A segmented base is a register pair, and so is a segmented address.
+    let base = if seg {
+        if base % 2 == 1 {
+            return None;
+        }
+        format!("rr{base}")
+    } else {
+        format!("r{base}")
+    };
+    let size = if seg && b.size == Size::Address {
+        Size::Long
+    } else {
+        b.size
+    };
+    if size == Size::Long && reg % 2 == 1 {
+        return None;
+    }
+    let (hi, lo) = (code[pos + 2], code[pos + 3]);
+    let memory = if indexed {
+        // The index register sits alone in the second word's third nibble.
+        if hi & 0xF0 != 0 || hi == 0 || lo != 0 {
+            return None;
+        }
+        format!("{base}(r{hi})")
+    } else {
+        format!("{base}(#0{:04X}H)", u16::from_be_bytes([hi, lo]))
+    };
+    let (mn, reg) = (b.mnemonic.to_ascii_lowercase(), z8000_reg(reg, size));
+    let text = if b.store {
+        format!("{mn} {memory},{reg}")
+    } else {
+        format!("{mn} {reg},{memory}")
+    };
+    Some((text, 4))
+}
+
 /// Decode one Z8000 `LDM` at `pos`, or `None`. The memory operand's field is
 /// the first word's high nibble and the direction its low; the second word
 /// names the first register and `count − 1`, and any address follows it.
@@ -4412,6 +4460,51 @@ mod tests {
         );
         // An odd register cannot be a pair.
         assert!(z8000_text(&[0x34, 0x03, 0xFF, 0xFC], true)[0].starts_with("word"));
+    }
+
+    /// The based loads and stores, from asl's `cpu Z8002` and `cpu Z8001`. The
+    /// base-address top bytes are the relative loads', told apart by a
+    /// non-zero base nibble.
+    #[test]
+    fn z8000_decodes_based_operands() {
+        for (bytes, want) in [
+            (&[0x31, 0x21, 0x00, 0x04][..], "ld r1,r2(#00004H)"),
+            (&[0x33, 0x21, 0x00, 0x04], "ld r2(#00004H),r1"),
+            (&[0x30, 0x29, 0xFF, 0xFC], "ldb rl1,r2(#0FFFCH)"),
+            (&[0x37, 0x22, 0x00, 0x04], "ldl r2(#00004H),rr2"),
+            (&[0x34, 0x21, 0x00, 0x04], "lda r1,r2(#00004H)"),
+            (&[0x71, 0x21, 0x03, 0x00], "ld r1,r2(r3)"),
+            (&[0x72, 0x29, 0x03, 0x00], "ldb r2(r3),rl1"),
+            (&[0x75, 0x22, 0x03, 0x00], "ldl rr2,r2(r3)"),
+            (&[0x74, 0x21, 0x03, 0x00], "lda r1,r2(r3)"),
+        ] {
+            assert_eq!(z8000_text(bytes, false), [want], "{bytes:02X?}");
+        }
+        assert_eq!(
+            z8000_text(&[0x34, 0x24, 0x00, 0x04], true),
+            ["lda rr4,rr2(#00004H)"]
+        );
+        assert_eq!(
+            z8000_text(&[0x71, 0x21, 0x03, 0x00], true),
+            ["ld r1,rr2(r3)"]
+        );
+        for (bytes, seg) in [
+            // R0 is not an index register.
+            (&[0x71, 0x21, 0x00, 0x00][..], false),
+            // The index word holds only the register.
+            (&[0x71, 0x21, 0x03, 0x01], false),
+            // `LDA` has no store, and 0x36 / 0x76 are not based.
+            (&[0x36, 0x21, 0x00, 0x04], false),
+            // A long register, and a segmented base, are even pairs.
+            (&[0x35, 0x21, 0x00, 0x04], false),
+            (&[0x31, 0x31, 0x00, 0x04], true),
+        ] {
+            let text = z8000_text(bytes, seg);
+            assert!(
+                !text[0].contains('('),
+                "{bytes:02X?} decoded as a based form: {text:?}"
+            );
+        }
     }
 
     /// Encodings next to the new ones that are not instructions, each for the
