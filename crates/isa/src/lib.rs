@@ -441,7 +441,7 @@ mod row_tests {
         }
     }
 
-    /// The Z8000 is thirteen tables, and every one of them contributes.
+    /// The Z8000 is sixteen tables, and every one of them contributes.
     ///
     /// A chain that silently dropped a family would look exactly like a spec
     /// that never had it — which is the failure #225 is a case of, one layer
@@ -464,6 +464,9 @@ mod row_tests {
             ("block I/O", crate::z8000::BLOCK_IO[0].mnemonic),
             ("control", crate::z8000::CONTROLS[0].mnemonic),
             ("misc", crate::z8000::MISC[0].mnemonic),
+            ("load multiple", crate::z8000::MULTIPLE[0].mnemonic),
+            ("dynamic shift", crate::z8000::DYNAMIC_SHIFTS[0].mnemonic),
+            ("decimal adjust", crate::z8000::ADJUSTS[0].mnemonic),
         ] {
             assert!(has(mnemonic), "the {family} family reaches no row");
         }
@@ -479,10 +482,13 @@ mod row_tests {
             + crate::z8000::SIMPLE_IO.len()
             + crate::z8000::BLOCK_IO.len()
             + crate::z8000::CONTROLS.len()
-            + crate::z8000::MISC.len();
+            + crate::z8000::MISC.len()
+            + crate::z8000::MULTIPLE.len()
+            + crate::z8000::DYNAMIC_SHIFTS.len()
+            + crate::z8000::ADJUSTS.len();
         assert!(
             rows.len() >= entries,
-            "the two mode-bearing families expand, so rows ({}) cannot be fewer \
+            "the mode-bearing families expand, so rows ({}) cannot be fewer \
              than entries ({entries})",
             rows.len()
         );
