@@ -11,8 +11,10 @@ and Emu198x.
 - `crates/isa` publishes as `isa198x` and stays dependency-free.
 - `crates/isa-disasm` publishes as `isa198x-disasm` and depends only on
   `isa198x` plus the standard library.
-- Hardware facts cite the umbrella `reference/` and `syntheses/` layers.
+- Hardware facts come from the project's private reference library, which is never
+  cited by path; cite the published source by name (title, publisher or author,
+  year, page or section).
 - Do not split one crate per CPU until an isolated consumer or measured build
   cost makes the additional release surface worthwhile.
-- Cross-project ownership decisions live in `../../decisions/`; Isa198x-only
+- Cross-project ownership decisions live in the umbrella's decisions (private; not part of this repository); Isa198x-only
   decisions live in `decisions/`.
