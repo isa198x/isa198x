@@ -366,9 +366,7 @@ macro_rules! op {
 /// One-line descriptions, keyed by mnemonic.
 ///
 /// **Provenance.** Authored from Motorola's *MC6809-MC6809E 8-Bit
-/// Microprocessor Programming Manual* (1981) and the MC6809E datasheet (1984),
-/// both in the primary library at `reference/by-topic/cpu-6809/`, via the
-/// distilled `cpu-6809-reference.md` there.
+/// Microprocessor Programming Manual* (1981) and the MC6809E datasheet (1984).
 ///
 /// A separate table rather than a field on [`Insn`], because the instruction
 /// table is built from terse constructors — `Insn::mem("lda", …)` — and

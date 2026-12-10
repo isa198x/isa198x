@@ -28,9 +28,8 @@
 //!   disassembler decodes the two opcode families directly. See the dialect.
 //!
 //! **Provenance.** Authored from Intel's *MCS-48 Family of Single Chip
-//! Microcomputers User's Manual* (9800270D, primary library,
-//! `reference/by-topic/cpu-8048/`), every opcode cross-checked byte-for-byte against `asl`
-//! (`cpu 8048`). Cycle counts are byte-length-derived approximations
+//! Microcomputers User's Manual* (9800270D, 1978), every opcode cross-checked byte-for-byte
+//! against `asl` (`cpu 8048`). Cycle counts are byte-length-derived approximations
 //! (documentation-grade); the 8048's exact machine-cycle timing is in the
 //! manual.
 

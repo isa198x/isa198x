@@ -3,15 +3,16 @@
 //! Disassemblers for 6502, Z80, and 68000 that decode against the **same**
 //! [`isa`] spec the assembler emits from, so the two are guaranteed consistent.
 //! This crate carries no assembler, parser, or CLI, so a consumer like Emu198x
-//! can render running code without pulling in the toolchain — see
-//! `../../decisions/disassembler-crate.md`.
+//! can render running code without pulling in the toolchain — see Asm198x's
+//! decision *the disassembler is its own dependency-free crate*.
 //!
 //! For the byte-opcode CPUs (6502/Z80), `decode_one` matches opcode bytes
 //! against the instruction set and reads the operand bytes, with no hand-written
 //! decode tables; the 68000 is field-based (the inverse of its encoder). The
 //! round-trip the authored-spec architecture was justified by — assemble →
 //! disassemble → reassemble reproduces the bytes — is exercised in `asm198x`
-//! (which has the assembler half). See the umbrella `asm198x-and-shared-isa-spec.md`.
+//! (which has the assembler half). See the umbrella's decision *Asm198x is a
+//! third sibling, built on a shared declarative ISA-spec layer* (private).
 //!
 //! Decoding is CPU-agnostic; only the *rendering* of a matched form to text is
 //! per-CPU. The Z80 renderer treats the mode label as an operand template

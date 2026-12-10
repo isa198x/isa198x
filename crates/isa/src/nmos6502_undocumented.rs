@@ -2,10 +2,12 @@
 //!
 //! This is a separately selectable extension: documented 6502 source must not
 //! acquire these mnemonics merely because the silicon decodes their bytes.
-//! Encodings and timings come from the umbrella reference's complete opcode
-//! table and 6510 synthesis:
-//! `reference/by-topic/cpu-6502/cpu-6502-opcode-table.md` and
-//! `reference/by-topic/cpu-6510/cpu-6510-reference.md`.
+//! Encodings and timings come from MOS Technology's *MCS6500 Microcomputer
+//! Family Programming Manual* (Appendix D, the operation code listing) for the
+//! documented opcodes and from Graham's "6502/6510/8500/8502 Opcodes" table
+//! (<http://www.oxyron.de/html/opcodes02.html>) for the undocumented ones, and
+//! for the 6510 from the *6510 Microprocessor with I/O* datasheet (Commodore
+//! Semiconductor Group).
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};
 

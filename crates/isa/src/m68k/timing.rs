@@ -3,7 +3,6 @@
 //! Source: Motorola, *M68000 8-/16-/32-Bit Microprocessors User's Manual*,
 //! ninth edition, section 8, "16-Bit Instruction Execution Times". It covers
 //! the MC68000, MC68HC000, MC68HC001 and the MC68EC000 in 16-bit mode.
-//! Distilled in `reference/by-topic/cpu-68000/`.
 //!
 //! Each figure is the manual's `n(r/w)`: clock periods, and the read and
 //! write bus cycles among them. The manual assumes four-clock bus cycles. A

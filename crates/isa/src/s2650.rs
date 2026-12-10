@@ -33,7 +33,7 @@
 //! relative addressing — all handled in the dialect, not as separate opcodes.
 //!
 //! **Provenance.** Authored from Signetics' *2650 Microprocessor Manual* (1975,
-//! primary library, `reference/by-topic/cpu-2650/`, Table 2 the opcode chart),
+//! Table 2 the opcode chart),
 //! every opcode cross-checked byte-for-byte against `asl` (`cpu 2650`). Cycle
 //! counts are the manual's; flags are documentation-grade.
 

@@ -15,7 +15,8 @@
 //!
 //! Provenance: Wozniak's opcode summary and per-instruction encodings from
 //! "SWEET 16: The 6502 Dream Machine" (BYTE, November 1977), with his
-//! interpreter source, as held in `reference/by-topic/cpu-sweet16/`.
+//! interpreter source, as published in Carsten Strotmann's *Porting Sweet 16* on
+//! 6502.org.
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};
 

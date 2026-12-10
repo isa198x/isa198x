@@ -5,7 +5,7 @@
 //! the nonsegmented mode and for the segmented mode, which splits a direct or
 //! indexed address into a short offset (one word) and a long offset (two
 //! words). Every figure was read from the page images; each row cites its PDF
-//! page. Distilled in `reference/by-topic/cpu-z8000/`.
+//! page.
 //!
 //! The figures are CPU clock cycles with no wait states. A system adds a cycle
 //! each time WAIT is sampled low (§9.4.1), and the refresh controller inserts

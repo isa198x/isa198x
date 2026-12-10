@@ -12,8 +12,8 @@
 //! the 6502 opcode together. The table's 39 reserved `$42 $42` slots are not
 //! instructions and are absent.
 //!
-//! Provenance: the MEGA65 User Guide's 45GS02 opcode table and addressing-mode
-//! notes, distilled in `reference/by-topic/cpu-45gs02/`; every form is
+//! Provenance: the *MEGA65 User Guide*'s (2026) 45GS02 opcode table and addressing-mode
+//! notes; every form is
 //! cross-checked against ca65 V2.19.
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};
