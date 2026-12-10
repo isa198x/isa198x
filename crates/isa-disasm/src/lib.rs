@@ -11,7 +11,7 @@
 //! decode tables; the 68000 is field-based (the inverse of its encoder). The
 //! round-trip the authored-spec architecture was justified by — assemble →
 //! disassemble → reassemble reproduces the bytes — is exercised in `asm198x`
-//! (which has the assembler half). See the umbrella's decision *Asm198x is a
+//! (which has the assembler half). See the 198x family's decision *Asm198x is a
 //! third sibling, built on a shared declarative ISA-spec layer* (private).
 //!
 //! Decoding is CPU-agnostic; only the *rendering* of a matched form to text is

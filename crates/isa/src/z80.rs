@@ -2,7 +2,7 @@
 //!
 //! Authored from the Z80 datasheet / Zilog programming manual and cross-checked
 //! against the family's Fuse- and ZEXALL-validated `zilog-z80` decoder in
-//! Emu198x — the spec is *authored*, not extracted (see the umbrella's decision
+//! Emu198x — the spec is *authored*, not extracted (see the 198x family's decision
 //! *Asm198x is a third sibling, built on a shared declarative ISA-spec layer*
 //! (private)).
 //!
