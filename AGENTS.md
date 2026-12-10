@@ -16,5 +16,5 @@ and Emu198x.
   year, page or section).
 - Do not split one crate per CPU until an isolated consumer or measured build
   cost makes the additional release surface worthwhile.
-- Cross-project ownership decisions live in the umbrella's decisions (private; not part of this repository); Isa198x-only
+- Cross-project ownership decisions live in the 198x family's decisions (private; not part of this repository); Isa198x-only
   decisions live in `decisions/`.
