@@ -20,7 +20,7 @@
 //!
 //! Provenance: the Renesas *740 Family Software Manual* (Rev.2.00, 2006) and
 //! Mitsubishi's first edition (1997), whose opcode map and instruction pages
-//! are held in `reference/by-topic/cpu-m740/`. ca65 V2.19 disagrees with the
+//! are the source here. ca65 V2.19 disagrees with the
 //! manual on the three encodings above; MAME's M740 core agrees with it.
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};

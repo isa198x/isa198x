@@ -17,8 +17,7 @@
 //! multi-operand `Form` lays them all down (see `decisions/huc6280-addition.md`).
 //!
 //! **Provenance.** Authored from the manufacturer's *HuC6280 CMOS 8-bit
-//! Microprocessor Software Manual* (in the primary library at
-//! `reference/by-topic/cpu-huc6280/`), with every opcode cross-checked
+//! Microprocessor Software Manual*, with every opcode cross-checked
 //! byte-for-byte against `ca65 --cpu huc6280`. Cycle counts are published
 //! base values and are documentation-grade (the assembler ignores them).
 

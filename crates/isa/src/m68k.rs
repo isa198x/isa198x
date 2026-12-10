@@ -6,8 +6,8 @@
 //! gets its own representation here rather than the shared [`crate::Form`]: each
 //! [`Form`] is a base opcode word plus a list of [`Slot`]s describing which bits
 //! each operand fills, modelled on the table layout in Musashi's `m68k_in.c` and
-//! the encodings in the Motorola M68000 Programmer's Reference Manual
-//! (`reference/by-topic/cpu-68000/m68000prm.md`).
+//! the encodings in the Motorola *M68000 Family Programmer's Reference Manual*
+//! (1992).
 //!
 //! The 68000 is big-endian: every word is emitted high byte first.
 //!

@@ -29,8 +29,7 @@
 //! signed decimal displacements and `0x..` immediates.
 //!
 //! **Provenance.** Authored from National Semiconductor's *SC/MP Technical
-//! Description* / INS8060 data (primary library, `reference/by-topic/
-//! cpu-scmp/`), every opcode cross-checked byte-for-byte against `asl`
+//! Description* / INS8060 data (1976), every opcode cross-checked byte-for-byte against `asl`
 //! (`cpu SC/MP`). Cycle counts are byte-length-derived approximations
 //! (documentation-grade).
 

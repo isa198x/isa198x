@@ -3,7 +3,7 @@
 //! Source: Motorola, *M68000 Family Programmer's Reference Manual*, the
 //! "Condition Codes" section of each instruction in sections 4 and 6, with
 //! Table 3-18 (p. 3-18) and the conditional tests of Table 3-19 (p. 3-19).
-//! Distilled in `reference/by-topic/cpu-68000/`. Each row cites its page.
+//! Each row cites its page.
 //!
 //! Masks use the condition code register's bits (p. 1-3): X, N, Z, V and C
 //! in bits 4 to 0.

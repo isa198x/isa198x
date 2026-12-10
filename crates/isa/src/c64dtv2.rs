@@ -6,7 +6,7 @@
 //! extension beside [`crate::mos6502::SET`].
 //!
 //! **Provenance.** The DTV instruction meanings and encodings come from the
-//! *C64DTV Programming Guide* in `reference/by-topic/cpu-c64dtv/`; the exposed
+//! Jeri Ellsworth's *DTV Programming* guide (2005); the exposed
 //! mnemonic boundary is checked against ACME and cc65's independently authored
 //! `6502dtv-opcodes.s` opcode-space test.
 //!

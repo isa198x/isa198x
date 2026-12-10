@@ -10,7 +10,7 @@
 //! the dialect and a field-based disassembler — not the [`crate::Form`] model.
 //!
 //! Scope is built up as sweep-verified increments (see
-//! `../../decisions/` in the umbrella and the crate `decisions/`). **Increment 1**
+//! the umbrella's decisions (private) and the crate `decisions/`). **Increment 1**
 //! covers the single-decle register / implied groups: the control ops, the
 //! register-unary arithmetic (`INCR`/`DECR`/`COMR`/`NEGR`/`ADCR`), status
 //! transfer (`GSWD`/`RSWD`), and the register-register dyadic group

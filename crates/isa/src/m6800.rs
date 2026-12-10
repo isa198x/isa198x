@@ -14,7 +14,7 @@
 //! dialect, exactly as the 6502 chooses zero-page vs absolute.
 //!
 //! **Provenance.** Authored from Motorola's *M6800 Microprocessor Programming
-//! Manual* (primary library, `reference/by-topic/cpu-6800/`), every opcode
+//! Manual*, every opcode
 //! cross-checked byte-for-byte against `asl` (`cpu 6800`). Cycle counts are the
 //! manual's values, documentation-grade.
 

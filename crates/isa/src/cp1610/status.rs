@@ -2,8 +2,7 @@
 //!
 //! Source: General Instrument, *CP-1600 Microprocessor User's Manual* (May
 //! 1975), the "STATUS CHANGE" column and the descriptions in the instruction
-//! set tables (PDF pp. 53–58), read from the page images. Distilled in
-//! `reference/by-topic/cpu-cp1610/`.
+//! set tables (PDF pp. 53–58), read from the page images.
 //!
 //! The CP1610 has four status flags. Masks use the bit positions `RSWD` loads
 //! them from and `GSWD` stores them to: "Bit 4 to C, Bit 5 to OV, Bit 6 to Z,

@@ -36,7 +36,7 @@
 //! `LIS 0` (opcode `0x70`) — provided as a dialect alias, not a separate form.
 //!
 //! **Provenance.** Authored from Fairchild's *F8 Guide to Programming*
-//! (67095664, primary library, `reference/by-topic/cpu-f8/`), every opcode
+//! (67095664, 1976), every opcode
 //! cross-checked byte-for-byte against `asl` (`cpu F3850`). Cycle counts are
 //! byte-length-derived approximations (documentation-grade).
 

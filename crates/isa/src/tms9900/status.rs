@@ -3,8 +3,7 @@
 //! Source: Texas Instruments, *TMS 9900 Microprocessor Data Manual* (May 1976),
 //! the "Status Bits Affected" column of each instruction table in section 3.5,
 //! and the jump conditions in section 3.5.7. Section 3.4 lists the same facts
-//! by bit, and the tests check the two agree. Distilled in
-//! `reference/by-topic/cpu-tms9900/`.
+//! by bit, and the tests check the two agree.
 //!
 //! Masks use the status register's hardware bit order. TI numbers bits from
 //! the most significant end, so ST0 is `0x8000` and ST15 is `0x0001`. Bits 7–11

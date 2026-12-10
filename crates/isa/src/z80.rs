@@ -2,8 +2,9 @@
 //!
 //! Authored from the Z80 datasheet / Zilog programming manual and cross-checked
 //! against the family's Fuse- and ZEXALL-validated `zilog-z80` decoder in
-//! Emu198x — the spec is *authored*, not extracted (see
-//! `../../../decisions/asm198x-and-shared-isa-spec.md`).
+//! Emu198x — the spec is *authored*, not extracted (see the umbrella's decision
+//! *Asm198x is a third sibling, built on a shared declarative ISA-spec layer*
+//! (private)).
 //!
 //! ## Mode labels are operand signatures
 //!
@@ -870,7 +871,7 @@ const INSTRUCTIONS: &[Instruction] = &[
     // opcode byte (see form_ddcb). The undocumented SLL (IX+d)/(IY+d) is the
     // CB-group SLL (HL) slot, 0x36, under the index prefix (FUSE 1.7.0
     // opcodes_ddfdcb.dat); like the other indexed shifts it costs 23 T-states
-    // (syntheses/sinclair-zx-spectrum/z80-instruction-timing.md, section 10).
+    // (Sean Young, *The Undocumented Z80 Documented*).
 
     // --- Undocumented IX byte halves (DD) ---
     inst!("LD", "Load IX byte halves", [
@@ -1145,8 +1146,8 @@ const TWO_N: &[Operand] = &[IMM8, IMM8]; // NEXTREG reg,val
 /// set notes was removed, as does CSpect 3.1's changelog; `LDIRSCALE`
 /// (`ED B6`), which CSpect's changelog removes as "never implemented"; and
 /// `POPX` (`ED 8B`). None of the three is in the wiki's table of all
-/// Next-specific instructions (`reference/contextual/web/web-wiki-specnext-dev/
-/// extended-z80-instruction-set.txt`) or in MAME's Z80N decoder.
+/// Next-specific instructions (the ZX Spectrum Next wiki's "Extended Z80
+/// instruction set" page) or in MAME's Z80N decoder.
 pub const NEXT: InstructionSet = InstructionSet {
     cpu: "Zilog Z80N",
     endianness: Endianness::Little,

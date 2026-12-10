@@ -2,7 +2,7 @@
 //!
 //! Source: General Instrument, *CP-1600 Microprocessor User's Manual* (May
 //! 1975), the instruction set tables (PDF pp. 53–58) and the timing rule
-//! before them (PDF p. 43). Distilled in `reference/by-topic/cpu-cp1610/`.
+//! before them (PDF p. 43).
 //!
 //! The manual counts CPU cycles: microcycles of the four-phase clock, 400 ns
 //! each at the rated speed. Each memory access can add wait cycles `W`, which

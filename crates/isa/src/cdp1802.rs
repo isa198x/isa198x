@@ -20,7 +20,7 @@
 //! - **long** — a two-byte absolute branch address (big-endian).
 //!
 //! **Provenance.** Authored from RCA's *User Manual for the CDP1802 COSMAC
-//! Microprocessor* (primary library, `reference/by-topic/cpu-cdp1802/`), every
+//! Microprocessor* (MPM-201B, 1977), every
 //! opcode cross-checked byte-for-byte against `asl` (`cpu 1802`).
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};

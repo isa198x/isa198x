@@ -2,7 +2,7 @@
 //!
 //! Source: Zilog, *Z8000 CPU Technical Manual* (January 1983), the "Flags"
 //! section of each instruction's description in chapter 6, and the condition
-//! codes on PDF p. 72. Distilled in `reference/by-topic/cpu-z8000/`.
+//! codes on PDF p. 72.
 //!
 //! Masks use the flags' bits in the low byte of the Flag and Control Word
 //! (Figure 2-6, PDF p. 28): C, Z, S, P/V, DA and H in bits 7 to 2.

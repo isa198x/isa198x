@@ -16,8 +16,7 @@
 //! disassembly is position-independent.
 //!
 //! **Provenance.** Authored from Intel's *8080 Assembly Language Programming
-//! Manual* / *8080 Microcomputer Systems User's Manual* (primary library,
-//! `reference/by-topic/cpu-8080/`), every opcode cross-checked byte-for-byte
+//! Manual* / *8080 Microcomputer Systems User's Manual*, every opcode cross-checked byte-for-byte
 //! against `asl`. Cycle counts are the manual's values, documentation-grade.
 
 use crate::{Cycles, Endianness, Form, Instruction, InstructionSet, Operand, OperandKind};

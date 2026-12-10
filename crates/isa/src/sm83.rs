@@ -16,7 +16,7 @@
 //! builds candidate labels from parsed operands and looks the form up by them.
 //!
 //! **Provenance.** Authored from Nintendo's *Game Boy Programming Manual v1.1*
-//! (in the primary library at `reference/by-topic/cpu-sm83/`), with every opcode
+//! with every opcode
 //! cross-checked byte-for-byte against `rgbasm`/`rgblink` (RGBDS). Cycle counts
 //! are the manual's machine-cycle (M-cycle) values and are documentation-grade
 //! (the assembler ignores them).

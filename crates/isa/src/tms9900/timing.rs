@@ -2,7 +2,7 @@
 //!
 //! Source: Texas Instruments, *TMS 9900 Microprocessor Data Manual* (May 1976),
 //! section 3.6: Table 3 (instruction execution times) and Address Modification
-//! Tables A and B. Distilled in `reference/by-topic/cpu-tms9900/`.
+//! Tables A and B.
 //!
 //! The manual counts clock cycles `C` and memory accesses `M`. A system with `W`
 //! wait states per memory access takes `C + W·M` clock cycles, which

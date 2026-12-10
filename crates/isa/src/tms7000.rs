@@ -28,7 +28,7 @@
 //! jump offset. The mode label doubles as the operand template.
 //!
 //! **Provenance.** Authored from TI's *TMS7000 Assembly Language Programmer's
-//! Guide* (SPNU002B, primary library, `reference/by-topic/cpu-tms7000/`,
+//! Guide* (SPNU002B, 1984,
 //! Appendix D the opcode map), every opcode cross-checked byte-for-byte against
 //! `asl` (`cpu TMS70C00`). Cycle counts and flags are documentation-grade.
 
