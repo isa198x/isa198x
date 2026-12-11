@@ -14,6 +14,7 @@ isa198x-disasm = { path = "../crates/isa-disasm" }
 
 # Not a member of the root workspace: it builds only under cargo-fuzz.
 [workspace]
+members = ["seedgen"]
 
 [[bin]]
 name = "z80"

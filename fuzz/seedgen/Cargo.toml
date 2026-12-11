@@ -1,0 +1,12 @@
+[package]
+name = "isa198x-seedgen"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# The spec the seeds are built from, and the disassembler that checks each
+# seed decodes as the form it was built for: seeds come from the spec's own
+# exemplars, never from real programs.
+[dependencies]
+isa = { package = "isa198x", path = "../../crates/isa" }
+isa198x-disasm = { path = "../../crates/isa-disasm" }

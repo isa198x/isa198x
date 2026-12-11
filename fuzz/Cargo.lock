@@ -64,6 +64,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "isa198x-seedgen"
+version = "0.0.0"
+dependencies = [
+ "isa198x",
+ "isa198x-disasm",
+]
+
+[[package]]
 name = "jobserver"
 version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
