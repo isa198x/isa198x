@@ -217,28 +217,8 @@ fn z8000(seeds: &mut Seeds) {
         }
     };
     for i in z::INSTRUCTIONS {
-        // Finding (#82): `Insn::exemplar` documents "`None` for a mode this entry
-        // does not allow", but it never reads the entry's `modes`, so it
-        // returns a word for any mode label it knows (the store `LDL`'s
-        // "register" gives 0x9D22, which disassembles as data). The modes are
-        // filtered here instead, by the entry's own mask and store flag.
-        let allowed = |mode: &str| {
-            let label = mode.strip_suffix(", store").unwrap_or(mode);
-            let bit = match label {
-                "immediate" => z::IM,
-                "indirect register" => z::IR,
-                "direct address" => z::DA,
-                "indexed" => z::X,
-                "register" => z::R,
-                _ => 0,
-            };
-            i.modes & bit != 0 && mode.ends_with(", store") == i.store
-        };
         moded(&mut found, i.mnemonic, &|mode, seg| {
-            allowed(mode)
-                .then(|| i.exemplar(mode, seg))
-                .flatten()
-                .map(|w| vec![w])
+            i.exemplar(mode, seg).map(|w| vec![w])
         });
     }
     for i in z::CONTROL {
