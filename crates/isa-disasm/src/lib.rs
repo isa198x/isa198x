@@ -1223,9 +1223,13 @@ fn decode_65816(
         }
     }
     // More than one candidate means an immediate pair (same mnemonic): pick the
-    // 8- or 16-bit form by the relevant width.
+    // 8- or 16-bit form by the relevant width. The one exception is the long
+    // ($5C) and `[absolute]` ($DC) jumps, which the spec gives under both `JMP`
+    // and `JML`: print `jml`, the only spelling ca65 takes for the long jump.
     let (mn, form) = if cands.len() == 1 {
         cands[0]
+    } else if let Some(&jml) = cands.iter().find(|(mn, _)| *mn == "JML") {
+        jml
     } else {
         let want = if matches!(cands[0].0, "LDX" | "LDY" | "CPX" | "CPY") {
             i_width
@@ -5018,6 +5022,24 @@ mod tests {
                 "ldx #$1234"
             ]
         );
+    }
+
+    #[test]
+    fn decodes_65816_long_jumps_as_jml() {
+        // The spec lists $5C and $DC under both `JMP` and `JML`; each is one
+        // instruction, spelled `jml` (ca65 rejects `jmp $123456`).
+        for origin in [0x0000, 0xFFFE] {
+            for (code, text) in [
+                (&[0x5C, 0x56, 0x34, 0x12][..], "jml $123456"),
+                (&[0xDC, 0x34, 0x12][..], "jml [$1234]"),
+            ] {
+                let lines = disassemble_65816(code, origin);
+                assert_eq!(lines.len(), 1, "{code:02X?} at ${origin:04X}");
+                assert_eq!(lines[0].addr, u32::from(origin));
+                assert_eq!(lines[0].bytes, code);
+                assert_eq!(lines[0].text, text);
+            }
+        }
     }
 
     /// Every ca65 CPU's sets, as Lang198x's ca65 front end pairs them.

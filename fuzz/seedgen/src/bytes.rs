@@ -154,19 +154,15 @@ fn mos65816(seeds: &mut Seeds) {
     // And a `SEP` back to 8 bits, so the narrowing directives are reached.
     list.push((("sep30".into(), vec![0xE2, 0x30]), vec![0xC2, 0x30]));
     let disassemble = |code: &[u8]| disasm::disassemble_65816(code, 0);
-    let reached = reach("mos65816", &disassemble);
-    let check = |name: &str, code: &[u8], exemplar: &[u8]| {
-        // Finding (#81): `JMP`/`JML` long ($5C) and `JMP`/`JML` [absolute] ($DC)
-        // never decode. The spec gives each opcode under both mnemonics, and
-        // `decode_65816` reads two candidates for one opcode as an 8- and
-        // 16-bit immediate pair, finds no immediate form and falls back to
-        // `.byte`. The seeds are still written; only the check steps round
-        // them. Remove this when the decoder handles aliases.
-        if !matches!(exemplar.first(), Some(0x5C | 0xDC)) {
-            reached(name, code, exemplar);
-        }
-    };
-    emit(seeds, "mos65816", "", &[], origin16, &list, Some(&check));
+    emit(
+        seeds,
+        "mos65816",
+        "",
+        &[],
+        origin16,
+        &list,
+        Some(&reach("mos65816", &disassemble)),
+    );
 }
 
 /// Each ca65 CPU's base and extension forms, after the byte that picks it.
