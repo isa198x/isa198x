@@ -1,0 +1,42 @@
+name: Fuzz
+
+# The disassemblers and the spec's opcode lookups under cargo-fuzz (the 198x
+# family's decision *Fuzz every reader of untrusted input* (private)). Pull
+# requests build the targets and replay the generated seeds and committed
+# regressions; the daily run fuzzes each target, attaches any crashing input
+# and reports it as an issue.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    - cron: '53 2 * * *'
+  workflow_dispatch:
+
+# A new push supersedes a pull request's or main's replay, but the daily run
+# (schedule or a manual dispatch) has its own group, so a merge to main
+# while it fuzzes does not cancel it before its corpus is saved.
+concurrency:
+  group: fuzz-${{ github.event_name == 'schedule' && 'daily' || github.event_name == 'workflow_dispatch' && 'daily' || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Fuzz
+    uses: stevehill1981/198x-workflows/.github/workflows/rust-fuzz.yml@v1
+    with:
+      # One seed per instruction form, built from the spec's exemplars:
+      # about 17,700 small files, so generated on each run, not committed.
+      seed-command: cd fuzz && cargo run --locked -p isa198x-seedgen
+      # A whole 16-bit address space, so one input can run off the top and
+      # wrap.
+      max-len: 65536
+    permissions:
+      contents: read
+      issues: write
+      actions: write
