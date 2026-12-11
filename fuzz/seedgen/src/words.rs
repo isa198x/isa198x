@@ -217,7 +217,7 @@ fn z8000(seeds: &mut Seeds) {
         }
     };
     for i in z::INSTRUCTIONS {
-        // Finding: `Insn::exemplar` documents "`None` for a mode this entry
+        // Finding (#82): `Insn::exemplar` documents "`None` for a mode this entry
         // does not allow", but it never reads the entry's `modes`, so it
         // returns a word for any mode label it knows (the store `LDL`'s
         // "register" gives 0x9D22, which disassembles as data). The modes are
