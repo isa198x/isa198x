@@ -3040,6 +3040,10 @@ impl Insn {
     #[must_use]
     pub fn exemplar(&self, mode: &str, seg: bool) -> Option<u16> {
         let mode = mode.strip_suffix(", store").unwrap_or(mode);
+        let (mm, field) = mm_of(mode)?;
+        if self.modes & mode_of(mm as u8, field) == 0 {
+            return None;
+        }
         // Where a one-word immediate form exists, it is the encoding both this
         // assembler and the reference emit, so it is what the row exemplifies.
         if let (Some(top), "immediate") = (self.short_immediate_top(), mode) {
@@ -3053,7 +3057,6 @@ impl Insn {
         } else {
             self.size
         };
-        let (mm, field) = mm_of(mode)?;
         // In register mode the source nibble names a register of this
         // instruction's own size; in every other mode it is a word pointer or
         // index register, or zero.
@@ -3207,5 +3210,42 @@ mod row_tests {
             rows.iter().any(|r| r.mode == "indirect register, store"),
             "LD declares a store form, and it is not the load"
         );
+    }
+}
+
+#[cfg(test)]
+mod exemplar_tests {
+    use super::{INSTRUCTIONS, MODE_NAMES, STORE_MODE_NAMES, store_entry};
+
+    /// The store `LDL` writes a register to memory, so it has no immediate
+    /// or register form to exemplify.
+    #[test]
+    fn the_store_ldl_has_no_immediate_or_register_exemplar() {
+        let ldl = store_entry("LDL").expect("LDL has a store entry");
+        for seg in [false, true] {
+            assert_eq!(ldl.exemplar("register", seg), None);
+            assert_eq!(ldl.exemplar("immediate", seg), None);
+            assert_eq!(ldl.exemplar("register, store", seg), None);
+            assert!(ldl.exemplar("indirect register, store", seg).is_some());
+        }
+    }
+
+    /// Every entry exemplifies exactly the modes its mask allows, under
+    /// either label set and in either model.
+    #[test]
+    fn an_exemplar_exists_exactly_for_the_allowed_modes() {
+        for i in INSTRUCTIONS {
+            for (bit, name) in MODE_NAMES.into_iter().chain(STORE_MODE_NAMES) {
+                for seg in [false, true] {
+                    assert_eq!(
+                        i.exemplar(name, seg).is_some(),
+                        i.modes & bit != 0,
+                        "{} (store {}) in {name}, seg {seg}",
+                        i.mnemonic,
+                        i.store,
+                    );
+                }
+            }
+        }
     }
 }
