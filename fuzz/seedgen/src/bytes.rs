@@ -156,7 +156,7 @@ fn mos65816(seeds: &mut Seeds) {
     let disassemble = |code: &[u8]| disasm::disassemble_65816(code, 0);
     let reached = reach("mos65816", &disassemble);
     let check = |name: &str, code: &[u8], exemplar: &[u8]| {
-        // Finding: `JMP`/`JML` long ($5C) and `JMP`/`JML` [absolute] ($DC)
+        // Finding (#81): `JMP`/`JML` long ($5C) and `JMP`/`JML` [absolute] ($DC)
         // never decode. The spec gives each opcode under both mnemonics, and
         // `decode_65816` reads two candidates for one opcode as an 8- and
         // 16-bit immediate pair, finds no immediate form and falls back to

@@ -39,7 +39,7 @@ fuzz_target!(|data: &[u8]| {
         };
         let (lines, offsets) = check::byte_cpu(code, origin, disassemble, list);
         for (i, (line, &at)) in lines.iter().zip(&offsets).take(check::PER_LINE).enumerate() {
-            // Finding: `z8000_cycles` disassembles the whole of `code` to
+            // Finding (#83): `z8000_cycles` disassembles the whole of `code` to
             // read its first instruction, so one call costs time in
             // proportion to the slice it is given. Called at every line
             // start of a 64 KB input that is quadratic, and the run passes
