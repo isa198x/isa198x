@@ -368,5 +368,17 @@ fn z8000(seeds: &mut Seeds) {
             list.push(((name, code), Vec::new()));
         }
     }
+    // Every first word, as the crate's own `z8000_reach` test sweeps them:
+    // one seed per top byte, each second byte in turn followed by two
+    // replicated-byte words, which serve as a short address, a byte
+    // immediate or a count. The exemplars hold each family's fields at one
+    // value; this reaches the rest, such as `PUSH @Rn,#imm` and the
+    // condition codes `JP` and `RET` print without.
+    for top in 0..=0xFFu8 {
+        let code: Vec<u8> = (0..=0xFFu8)
+            .flat_map(|low| [top, low, 0x05, 0x05, 0x05, 0x05])
+            .collect();
+        list.push(((format!("first-word-{top:02x}"), code), Vec::new()));
+    }
     emit(seeds, "z8000", "", &[], origin16, &list, None);
 }
