@@ -31,7 +31,7 @@ jobs:
     uses: stevehill1981/198x-workflows/.github/workflows/rust-fuzz.yml@v1
     with:
       # One seed per instruction form, built from the spec's exemplars:
-      # about 17,700 small files, so generated on each run, not committed.
+      # about 18,200 small files, so generated on each run, not committed.
       seed-command: cd fuzz && cargo run --locked -p isa198x-seedgen
       # A whole 16-bit address space, so one input can run off the top and
       # wrap.

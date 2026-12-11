@@ -45,7 +45,7 @@ cargo fuzz run --sanitizer none z80 fuzz/corpus/z80 fuzz/seeds/z80 -- -max_len=6
 
 ## Inputs
 
-- `seeds/<target>/` is generated, not committed: `seedgen` builds every seed from the spec itself. Each instruction form gets one seed holding its exemplar (`Form::exemplar`, `mos6809::Insn::exemplar`, `m68k::exemplars`, and the word CPUs' and Z8000 families' `exemplar` methods), the same seed cut one byte short, and the forms all run together. Sweeps cover the fields a single exemplar holds at one value: every 6809 indexed postbyte and register mask, every PDP-11 and TMS9900 addressing mode, and the CP1610's whole decle space. `seedgen` checks that each form's seed disassembles as code, not data. The seeds come to about 150 KB in about 17,700 files, which is why CI generates them on each run.
+- `seeds/<target>/` is generated, not committed: `seedgen` builds every seed from the spec itself. Each instruction form gets one seed holding its exemplar (`Form::exemplar`, `mos6809::Insn::exemplar`, `m68k::exemplars`, and the word CPUs' and Z8000 families' `exemplar` methods), the same seed cut one byte short, and the forms all run together. Sweeps cover the fields a single exemplar holds at one value: every 6809 indexed postbyte and register mask, every PDP-11 and TMS9900 addressing mode, the CP1610's whole decle space, and every Z8000 first word. `seedgen` checks that each form's seed disassembles as code, not data. The seeds come to about 1.7 MB in about 18,200 files, which is why CI generates them on each run.
 - `regressions/<target>/` holds minimised inputs that once crashed. Add the input with the fix, so CI replays it on every pull request.
 
 Never use real ROMs or game code as seeds or regressions: they are usually copyrighted.
