@@ -24,3 +24,10 @@ jobs:
       RELEASE_PLZ_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
       DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
       DISCORD_RELEASE_WEBHOOK_ALL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_ALL }}
+    with:
+      # fuzz/ is its own workspace, and its lockfile pins isa198x and
+      # isa198x-disasm by version; release-plz never updates it, so the
+      # Fuzz job's `cargo run --locked` would fail on the release PR. `-p`,
+      # not a bare update, so no unreviewed dependency bump rides along.
+      release-branch-command: cargo update -p isa198x -p isa198x-disasm --manifest-path fuzz/Cargo.toml
+      release-branch-commit-message: "chore(release): point the fuzz lockfile at the released version"
