@@ -50,7 +50,7 @@ impl Seeds {
 
 /// The largest input the fuzzer makes (`-max_len` in `fuzz.yml`). A longer
 /// seed would be cut short when it is read.
-pub const MAX_LEN: usize = 65_536;
+pub const MAX_LEN: usize = 16_384;
 
 /// Origin selectors for a 16-bit target, rotated across its seeds: origin 0,
 /// 0xFFFF, 0xFFFE, and an explicit 0x1234.

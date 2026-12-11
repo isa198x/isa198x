@@ -38,10 +38,10 @@ Use the pinned stable toolchain with no sanitizer. The crates forbid `unsafe`, s
 ```sh
 cargo install cargo-fuzz
 (cd fuzz && cargo run --locked -p isa198x-seedgen)   # writes fuzz/seeds/
-cargo fuzz run --sanitizer none z80 fuzz/corpus/z80 fuzz/seeds/z80 -- -max_len=65536
+cargo fuzz run --sanitizer none z80 fuzz/corpus/z80 fuzz/seeds/z80 -- -max_len=16384
 ```
 
-`-max_len=65536` lets an input fill a 16-bit address space, so one input can run off the top and wrap.
+`-max_len=16384` keeps the slowest target, the Z80, well inside the 10-second hang limit. Inputs need not fill an address space to wrap: the origin byte picks addresses near the top.
 
 ## Inputs
 
