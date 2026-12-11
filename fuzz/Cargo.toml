@@ -1,0 +1,156 @@
+[package]
+name = "isa198x-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+isa = { package = "isa198x", path = "../crates/isa" }
+isa198x-disasm = { path = "../crates/isa-disasm" }
+
+# Not a member of the root workspace: it builds only under cargo-fuzz.
+[workspace]
+
+[[bin]]
+name = "z80"
+path = "fuzz_targets/z80.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mos6502"
+path = "fuzz_targets/mos6502.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mos65816"
+path = "fuzz_targets/mos65816.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "huc6280"
+path = "fuzz_targets/huc6280.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ca65"
+path = "fuzz_targets/ca65.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "m68k"
+path = "fuzz_targets/m68k.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mos6809"
+path = "fuzz_targets/mos6809.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sm83"
+path = "fuzz_targets/sm83.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "i8080"
+path = "fuzz_targets/i8080.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "m6800"
+path = "fuzz_targets/m6800.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cdp1802"
+path = "fuzz_targets/cdp1802.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "i8048"
+path = "fuzz_targets/i8048.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "scmp"
+path = "fuzz_targets/scmp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "f8"
+path = "fuzz_targets/f8.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "s2650"
+path = "fuzz_targets/s2650.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tms7000"
+path = "fuzz_targets/tms7000.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdp11"
+path = "fuzz_targets/pdp11.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tms9900"
+path = "fuzz_targets/tms9900.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cp1610"
+path = "fuzz_targets/cp1610.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "z8000"
+path = "fuzz_targets/z8000.rs"
+test = false
+doc = false
+bench = false
