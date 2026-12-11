@@ -33,9 +33,10 @@ jobs:
       # One seed per instruction form, built from the spec's exemplars:
       # about 18,200 small files, so generated on each run, not committed.
       seed-command: cd fuzz && cargo run --locked -p isa198x-seedgen
-      # A whole 16-bit address space, so one input can run off the top and
-      # wrap.
-      max-len: 65536
+      # Origins near the top of the address space make short inputs wrap, so
+      # inputs need not fill it. 16 KiB keeps the slowest target (the Z80,
+      # about 2.5 s on 64 KiB locally) well inside the 10 s hang limit on CI.
+      max-len: 16384
     permissions:
       contents: read
       issues: write
