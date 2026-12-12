@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.24](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.23...isa198x-disasm-v0.1.24) - 2026-12-12
+
+### Fixed
+
+- *(z8000)* read only the first instruction for cycle timing
+- *(65816)* disassemble JML long and JML [absolute] as instructions
+
 ## [0.1.23](https://github.com/isa198x/isa198x/compare/isa198x-disasm-v0.1.22...isa198x-disasm-v0.1.23) - 2026-12-02
 
 ### Added
