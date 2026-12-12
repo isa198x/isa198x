@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.24](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.23...isa198x-v0.1.24) - 2026-12-12
+
+### Fixed
+
+- *(z8000)* give no exemplar for a mode the instruction does not allow
+
 ## [0.1.23](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.22...isa198x-v0.1.23) - 2026-12-02
 
 ### Added
