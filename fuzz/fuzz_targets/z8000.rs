@@ -13,10 +13,6 @@ use isa198x_disasm::{
     disassemble_z8000, disassemble_z8001, listing_z8000, listing_z8001, z8000_cycles,
 };
 
-/// Longer than any Z8000 instruction: an opcode word, a second word, a long
-/// segmented address and a 32-bit immediate come to 12 bytes.
-const LONGEST: usize = 16;
-
 const SIZES: [Size; 5] = [
     Size::Byte,
     Size::Word,
@@ -38,19 +34,8 @@ fuzz_target!(|data: &[u8]| {
             (disassemble_z8000, listing_z8000)
         };
         let (lines, offsets) = check::byte_cpu(code, origin, disassemble, list);
-        for (i, (line, &at)) in lines.iter().zip(&offsets).take(check::PER_LINE).enumerate() {
-            // Finding (#83): `z8000_cycles` disassembles the whole of `code` to
-            // read its first instruction, so one call costs time in
-            // proportion to the slice it is given. Called at every line
-            // start of a 64 KB input that is quadratic, and the run passes
-            // the timeout. So only the first line start gets the rest of the
-            // input; the others get a window longer than any instruction.
-            let rest = if i == 0 {
-                &code[at..]
-            } else {
-                &code[at..code.len().min(at + LONGEST)]
-            };
-            let cycles = probe!(z8000_cycles(rest, seg));
+        for (line, &at) in lines.iter().zip(&offsets).take(check::PER_LINE) {
+            let cycles = probe!(z8000_cycles(&code[at..], seg));
             let mnemonic = line.text.split(' ').next().unwrap_or_default();
             // "Returns `None` for a word the decoder leaves as data."
             if matches!(mnemonic, "word" | "byte") {

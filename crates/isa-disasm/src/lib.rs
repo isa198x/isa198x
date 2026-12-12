@@ -3078,53 +3078,52 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
     let mut pos = 0;
     while pos < code.len() {
         let addr = origin.wrapping_add(pos as u16);
-        if pos + 1 >= code.len() {
-            out.push(Line {
-                addr: u32::from(addr),
-                bytes: vec![code[pos]],
-                text: format!("byte 0{:02X}H", code[pos]),
-            });
-            pos += 1;
-            continue;
-        }
-        let word = u16::from_be_bytes([code[pos], code[pos + 1]]);
-        match decode_ctl_z8000(code, pos, addr, seg)
-            .or_else(|| decode_mono_z8000(code, pos, seg))
-            .or_else(|| decode_stack_z8000(code, pos, seg))
-            .or_else(|| decode_shift_z8000(code, pos))
-            .or_else(|| decode_exts_z8000(code, pos))
-            .or_else(|| decode_bit_z8000(code, pos, seg))
-            .or_else(|| decode_muldiv_z8000(code, pos, seg))
-            .or_else(|| decode_block_z8000(code, pos, seg))
-            .or_else(|| decode_io_z8000(code, pos, seg))
-            .or_else(|| decode_control_z8000(code, pos, seg))
-            .or_else(|| decode_misc_z8000(code, pos, addr, seg))
-            .or_else(|| decode_based_z8000(code, pos, seg))
-            .or_else(|| decode_memory_immediate_z8000(code, pos, seg))
-            .or_else(|| decode_multiple_z8000(code, pos, seg))
-            .or_else(|| decode_adjust_z8000(code, pos))
-            .or_else(|| decode_ldb_short_z8000(code, pos))
-            .or_else(|| decode_z8000(code, pos, seg))
-        {
-            Some((text, len)) => {
-                out.push(Line {
-                    addr: u32::from(addr),
-                    bytes: code[pos..pos + len].to_vec(),
-                    text,
-                });
-                pos += len;
-            }
-            None => {
-                out.push(Line {
-                    addr: u32::from(addr),
-                    bytes: code[pos..pos + 2].to_vec(),
-                    text: format!("word 0{word:04X}H"),
-                });
-                pos += 2;
-            }
-        }
+        let (text, len) = decode_one_z8000(code, pos, addr, seg);
+        out.push(Line {
+            addr: u32::from(addr),
+            bytes: code[pos..pos + len].to_vec(),
+            text,
+        });
+        pos += len;
     }
     out
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many instructions [`decode_one_z8000`] has decoded on this thread,
+    /// so a test can show what one call costs without timing it.
+    static Z8000_DECODED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Decode the one instruction at `pos`, which must be inside `code`: its text
+/// and its length in bytes. A word no decoder reads is `word` data, and a lone
+/// last byte is `byte` data.
+fn decode_one_z8000(code: &[u8], pos: usize, addr: u16, seg: bool) -> (String, usize) {
+    #[cfg(test)]
+    Z8000_DECODED.with(|n| n.set(n.get() + 1));
+    if pos + 1 >= code.len() {
+        return (format!("byte 0{:02X}H", code[pos]), 1);
+    }
+    let word = u16::from_be_bytes([code[pos], code[pos + 1]]);
+    decode_ctl_z8000(code, pos, addr, seg)
+        .or_else(|| decode_mono_z8000(code, pos, seg))
+        .or_else(|| decode_stack_z8000(code, pos, seg))
+        .or_else(|| decode_shift_z8000(code, pos))
+        .or_else(|| decode_exts_z8000(code, pos))
+        .or_else(|| decode_bit_z8000(code, pos, seg))
+        .or_else(|| decode_muldiv_z8000(code, pos, seg))
+        .or_else(|| decode_block_z8000(code, pos, seg))
+        .or_else(|| decode_io_z8000(code, pos, seg))
+        .or_else(|| decode_control_z8000(code, pos, seg))
+        .or_else(|| decode_misc_z8000(code, pos, addr, seg))
+        .or_else(|| decode_based_z8000(code, pos, seg))
+        .or_else(|| decode_memory_immediate_z8000(code, pos, seg))
+        .or_else(|| decode_multiple_z8000(code, pos, seg))
+        .or_else(|| decode_adjust_z8000(code, pos))
+        .or_else(|| decode_ldb_short_z8000(code, pos))
+        .or_else(|| decode_z8000(code, pos, seg))
+        .unwrap_or_else(|| (format!("word 0{word:04X}H"), 2))
 }
 
 /// The clock cycles of the Z8000 instruction at the start of `code`, from
@@ -3143,8 +3142,11 @@ fn disassemble_z8000_impl(code: &[u8], origin: u16, seg: bool) -> Vec<Line> {
 #[must_use]
 pub fn z8000_cycles(code: &[u8], seg: bool) -> Option<(u32, Option<u32>)> {
     use isa::z8000::timing::{Model, Shape, Timing, timing};
-    let line = disassemble_z8000_impl(code, 0, seg).into_iter().next()?;
-    let (mnemonic, operands) = line.text.split_once(' ').unwrap_or((&line.text, ""));
+    if code.is_empty() {
+        return None;
+    }
+    let (text, _) = decode_one_z8000(code, 0, 0, seg);
+    let (mnemonic, operands) = text.split_once(' ').unwrap_or((&text, ""));
     if matches!(mnemonic, "word" | "byte") {
         return None;
     }
@@ -4971,6 +4973,17 @@ mod tests {
         assert_eq!(one_6809(&[0x16, 0xFF, 0xFD]), "lbra $1000");
         // conditional long branch is $10-prefixed.
         assert_eq!(one_6809(&[0x10, 0x27, 0xFF, 0xFC]), "lbeq $1000");
+    }
+
+    #[test]
+    fn z8000_cycles_decodes_one_instruction_however_long_the_slice() {
+        // `ADD R1,@R2`, 2,048 times over.
+        let code = [0x01, 0x21].repeat(2048);
+        for seg in [false, true] {
+            Z8000_DECODED.with(|n| n.set(0));
+            assert_eq!(z8000_cycles(&code, seg), z8000_cycles(&code[..2], seg));
+            assert_eq!(Z8000_DECODED.with(std::cell::Cell::get), 2, "seg {seg}");
+        }
     }
 
     fn lines_65816(bytes: &[u8]) -> Vec<String> {

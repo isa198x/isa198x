@@ -837,3 +837,29 @@ fn nothing_extended_or_reserved_decodes() {
         decoded.join(" ")
     );
 }
+
+/// Only the first instruction counts: every first word, in both models, prices
+/// the same with a long program behind it as with its own bytes alone.
+#[test]
+fn prices_the_first_instruction_alone() {
+    // A segmented address, then byte immediates, then a run of `ADD R1,@R2`.
+    let mut rest = vec![0x81, 0x00, 0x12, 0x34, 0x05, 0x05, 0x05, 0x05];
+    rest.extend([0x01, 0x21].repeat(32));
+    for word in 0..=0xFFFFu16 {
+        let code = [word.to_be_bytes().as_slice(), &rest].concat();
+        for seg in [false, true] {
+            let lines = if seg {
+                isa198x_disasm::disassemble_z8001(&code, 0)
+            } else {
+                isa198x_disasm::disassemble_z8000(&code, 0)
+            };
+            let first = &code[..lines[0].bytes.len()];
+            assert_eq!(
+                isa198x_disasm::z8000_cycles(&code, seg),
+                isa198x_disasm::z8000_cycles(first, seg),
+                "{word:04X}, seg {seg}: {}",
+                lines[0].text
+            );
+        }
+    }
+}
