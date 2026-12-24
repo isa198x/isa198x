@@ -50,3 +50,9 @@ nominal instruction costs, not whole-program bounds or handler execution
 costs. Asm198x's cycle coverage remains unchanged until capture/integration
 consumes these tables, including the distinction between bounded and unbounded
 execution.
+
+## Licence
+
+Licensed under MIT or Apache-2.0, whichever you prefer. The repository's
+`docs/provenance.md` says how we checked the code. Some test tables come from MAME
+and Musashi, whose notices are in each crate's `THIRD-PARTY-NOTICES.md`.
