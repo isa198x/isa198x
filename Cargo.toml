@@ -6,7 +6,7 @@ default-members = ["crates/isa", "crates/isa-disasm"]
 [workspace.package]
 edition = "2024"
 version = "0.1.24"
-license = "GPL-2.0-or-later"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/isa198x/isa198x"
 
 [workspace.lints.rust]
