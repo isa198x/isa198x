@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.25](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.24...isa198x-v0.1.25) - 2026-12-24
+
+### Added
+
+- rebuild the 65CE02 table and move to MIT or Apache-2.0
+
 ## [0.1.24](https://github.com/isa198x/isa198x/compare/isa198x-v0.1.23...isa198x-v0.1.24) - 2026-12-12
 
 ### Fixed
